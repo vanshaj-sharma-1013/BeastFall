@@ -1,0 +1,264 @@
+{
+	"unlock_player_level": 10,
+	"plots": [
+		{
+			"id": "jungle_1",
+			"region": "jungle",
+			"offset": [
+				-0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "jungle_2",
+			"region": "jungle",
+			"offset": [
+				0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "jungle_3",
+			"region": "jungle",
+			"offset": [
+				-0.045,
+				0.04
+			]
+		},
+		{
+			"id": "jungle_4",
+			"region": "jungle",
+			"offset": [
+				0.045,
+				0.04
+			]
+		},
+		{
+			"id": "mountains_1",
+			"region": "mountains",
+			"offset": [
+				-0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "mountains_2",
+			"region": "mountains",
+			"offset": [
+				0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "mountains_3",
+			"region": "mountains",
+			"offset": [
+				-0.045,
+				0.04
+			]
+		},
+		{
+			"id": "mountains_4",
+			"region": "mountains",
+			"offset": [
+				0.045,
+				0.04
+			]
+		},
+		{
+			"id": "snow_1",
+			"region": "snow",
+			"offset": [
+				-0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "snow_2",
+			"region": "snow",
+			"offset": [
+				0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "snow_3",
+			"region": "snow",
+			"offset": [
+				-0.045,
+				0.04
+			]
+		},
+		{
+			"id": "snow_4",
+			"region": "snow",
+			"offset": [
+				0.045,
+				0.04
+			]
+		},
+		{
+			"id": "lava_ash_1",
+			"region": "lava_ash",
+			"offset": [
+				-0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "lava_ash_2",
+			"region": "lava_ash",
+			"offset": [
+				0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "lava_ash_3",
+			"region": "lava_ash",
+			"offset": [
+				-0.045,
+				0.04
+			]
+		},
+		{
+			"id": "lava_ash_4",
+			"region": "lava_ash",
+			"offset": [
+				0.045,
+				0.04
+			]
+		},
+		{
+			"id": "desert_1",
+			"region": "desert",
+			"offset": [
+				-0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "desert_2",
+			"region": "desert",
+			"offset": [
+				0.045,
+				-0.03
+			]
+		},
+		{
+			"id": "desert_3",
+			"region": "desert",
+			"offset": [
+				-0.045,
+				0.04
+			]
+		},
+		{
+			"id": "desert_4",
+			"region": "desert",
+			"offset": [
+				0.045,
+				0.04
+			]
+		}
+	],
+	"buildings": {
+		"home": {
+			"display_name": "Home",
+			"role": "core",
+			"enabled": true,
+			"requires": [],
+			"max_count": 1,
+			"levels": [
+				{
+					"cost_coins": 0,
+					"plot_tier": 1,
+					"factory_slots": 1
+				},
+				{
+					"cost_coins": 2500,
+					"plot_tier": 2,
+					"factory_slots": 2
+				},
+				{
+					"cost_coins": 8000,
+					"plot_tier": 3,
+					"factory_slots": 4
+				}
+			]
+		},
+		"meat_factory": {
+			"display_name": "Meat Factory",
+			"role": "producer",
+			"output": "meat",
+			"enabled": true,
+			"requires": [
+				"home"
+			],
+			"max_count_from_home": "factory_slots",
+			"levels": [
+				{
+					"cost_coins": 800,
+					"production_per_hour": 6,
+					"storage_cap": 48
+				},
+				{
+					"cost_coins": 2200,
+					"production_per_hour": 10,
+					"storage_cap": 90
+				},
+				{
+					"cost_coins": 6000,
+					"production_per_hour": 16,
+					"storage_cap": 160
+				}
+			]
+		},
+		"wall": {
+			"display_name": "Wall",
+			"role": "defense",
+			"enabled": false,
+			"requires": [
+				"home"
+			],
+			"max_count": 0,
+			"levels": []
+		},
+		"coin_vault": {
+			"display_name": "Coin Vault",
+			"role": "producer",
+			"output": "coins",
+			"enabled": false,
+			"requires": [
+				"home"
+			],
+			"max_count": 0,
+			"levels": []
+		},
+		"shrine": {
+			"display_name": "Shrine",
+			"role": "support",
+			"enabled": false,
+			"requires": [
+				"home"
+			],
+			"max_count": 0,
+			"levels": []
+		}
+	},
+	"raid": {
+		"max_players": 3,
+		"min_raid_warriors": 7,
+		"max_raid_warriors": 10,
+		"min_warriors_per_player": 1,
+		"max_warriors_per_player": 4,
+		"enforce_player_energy_cap": true,
+		"victory_destruction": 0.5,
+		"shield_after_raid_s": 28800,
+		"loot_fraction_at_full_destruction": {
+			"coins": 0.15,
+			"meat": 0.2,
+			"factory_meat": 0.5
+		}
+	}
+}

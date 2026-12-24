@@ -1,0 +1,321 @@
+{
+	"rig": {
+		"profile": "biped_shared",
+		"pose": "t_pose",
+		"heads_tall": 7.5,
+		"height_m": 1.875,
+		"tail_bones_required": false
+	},
+	"animation_sets": {
+		"biped_shared": {
+			"locomotion": [
+				"idle_loop",
+				"run_loop",
+				"sprint_loop",
+				"dodge"
+			],
+			"combat": [
+				"atk_light_1",
+				"atk_light_2",
+				"atk_light_3",
+				"atk_heavy",
+				"hit_react",
+				"ko",
+				"swap_in"
+			],
+			"additive": [
+				"breathing_add"
+			]
+		}
+	},
+	"warriors": [
+		{
+			"id": "lynx",
+			"display_name": "Lynx",
+			"rarity": "common",
+			"category": "fang",
+			"primary_biome": "mountains",
+			"energy_cost": 1,
+			"shards_required": 100,
+			"pack_species": "wild_lynx",
+			"glb_path": "res://characters/models/lynx.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "raccoon",
+			"display_name": "Raccoon",
+			"rarity": "common",
+			"category": "claw",
+			"primary_biome": "jungle",
+			"energy_cost": 1,
+			"shards_required": 100,
+			"pack_species": "wild_raccoon",
+			"glb_path": "res://characters/models/raccoon.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "barn_owl",
+			"display_name": "Barn Owl",
+			"rarity": "common",
+			"category": "wing",
+			"primary_biome": "snow",
+			"energy_cost": 1,
+			"shards_required": 100,
+			"pack_species": "wild_owl",
+			"glb_path": "res://characters/models/barn_owl.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "coyote",
+			"display_name": "Coyote",
+			"rarity": "common",
+			"category": "pack",
+			"primary_biome": "desert",
+			"energy_cost": 1,
+			"shards_required": 100,
+			"pack_species": "wild_coyote",
+			"glb_path": "res://characters/models/coyote.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "painted_dog",
+			"display_name": "Painted Dog",
+			"rarity": "rare",
+			"category": "pack",
+			"primary_biome": "desert",
+			"energy_cost": 2,
+			"shards_required": 100,
+			"pack_species": "wild_painted_dog",
+			"glb_path": "res://characters/models/painted_dog.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "wolverine",
+			"display_name": "Wolverine",
+			"rarity": "rare",
+			"category": "claw",
+			"primary_biome": "snow",
+			"energy_cost": 2,
+			"shards_required": 100,
+			"pack_species": "wild_wolverine",
+			"glb_path": "res://characters/models/wolverine.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "gila_monster",
+			"display_name": "Gila Monster",
+			"rarity": "rare",
+			"category": "venom",
+			"primary_biome": "lava_ash",
+			"energy_cost": 2,
+			"shards_required": 100,
+			"pack_species": "wild_gila",
+			"glb_path": "res://characters/models/gila_monster.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "mountain_ram",
+			"display_name": "Mountain Ram",
+			"rarity": "rare",
+			"category": "horn",
+			"primary_biome": "mountains",
+			"energy_cost": 2,
+			"shards_required": 100,
+			"pack_species": "wild_ram",
+			"glb_path": "res://characters/models/mountain_ram.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "bengal_tiger",
+			"display_name": "Bengal Tiger",
+			"rarity": "epic",
+			"category": "fang",
+			"primary_biome": "jungle",
+			"energy_cost": 3,
+			"shards_required": 100,
+			"pack_species": "wild_tiger",
+			"glb_path": "res://characters/models/bengal_tiger.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "silverback_gorilla",
+			"display_name": "Silverback Gorilla",
+			"rarity": "epic",
+			"category": "claw",
+			"primary_biome": "jungle",
+			"energy_cost": 3,
+			"shards_required": 100,
+			"pack_species": "wild_gorilla",
+			"glb_path": "res://characters/models/silverback_gorilla.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "peregrine_falcon",
+			"display_name": "Peregrine Falcon",
+			"rarity": "epic",
+			"category": "wing",
+			"primary_biome": "mountains",
+			"energy_cost": 3,
+			"shards_required": 100,
+			"pack_species": "wild_falcon",
+			"glb_path": "res://characters/models/peregrine_falcon.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "black_rhino",
+			"display_name": "Black Rhino",
+			"rarity": "epic",
+			"category": "horn",
+			"primary_biome": "desert",
+			"energy_cost": 3,
+			"shards_required": 100,
+			"pack_species": "wild_rhino",
+			"glb_path": "res://characters/models/black_rhino.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "snow_leopard",
+			"display_name": "Snow Leopard",
+			"rarity": "legendary",
+			"category": "fang",
+			"primary_biome": "snow",
+			"energy_cost": 5,
+			"shards_required": 100,
+			"pack_species": "wild_snow_leopard",
+			"glb_path": "res://characters/models/snow_leopard.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "polar_bear",
+			"display_name": "Polar Bear",
+			"rarity": "legendary",
+			"category": "claw",
+			"primary_biome": "snow",
+			"energy_cost": 5,
+			"shards_required": 100,
+			"pack_species": "wild_polar_bear",
+			"glb_path": "res://characters/models/polar_bear.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "komodo_dragon",
+			"display_name": "Komodo Dragon",
+			"rarity": "legendary",
+			"category": "venom",
+			"primary_biome": "lava_ash",
+			"energy_cost": 5,
+			"shards_required": 100,
+			"pack_species": "wild_komodo",
+			"glb_path": "res://characters/models/komodo_dragon.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		},
+		{
+			"id": "dire_wolf_alpha",
+			"display_name": "Dire Wolf Alpha",
+			"rarity": "legendary",
+			"category": "pack",
+			"primary_biome": "mountains",
+			"energy_cost": 5,
+			"shards_required": 100,
+			"pack_species": "wild_wolf",
+			"glb_path": "res://characters/models/dire_wolf_alpha.glb",
+			"sockets": {
+				"hand_r": "RightHand",
+				"hand_l": "LeftHand",
+				"head": "Head",
+				"back": "Chest"
+			},
+			"animation_set": "biped_shared"
+		}
+	]
+}

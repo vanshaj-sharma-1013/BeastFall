@@ -1,0 +1,35 @@
+{
+	"max_squad_size": 5,
+	"level_caps": [
+		{
+			"min_level": 1,
+			"cap": 5
+		},
+		{
+			"min_level": 10,
+			"cap": 8
+		},
+		{
+			"min_level": 20,
+			"cap": 12
+		},
+		{
+			"min_level": 30,
+			"cap": 16
+		},
+		{
+			"min_level": 40,
+			"cap": 25
+		}
+	],
+	"stamina": {
+		"max": 100,
+		"regen_per_s": 18,
+		"sprint_per_s": 12,
+		"dodge": 20,
+		"atk_light_1": 6,
+		"atk_light_2": 7,
+		"atk_light_3": 9,
+		"atk_heavy": 22
+	}
+}

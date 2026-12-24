@@ -1,0 +1,535 @@
+{
+	"onboarding": {
+		"starter_regions": [
+			"jungle",
+			"snow"
+		],
+		"name_min_length": 3,
+		"name_max_length": 16,
+		"starter_options": {
+			"jungle": [
+				"raccoon",
+				"lynx",
+				"coyote",
+				"barn_owl"
+			],
+			"snow": [
+				"barn_owl",
+				"lynx",
+				"coyote",
+				"raccoon"
+			]
+		}
+	},
+	"streaming": {
+		"full_world_size_km": 30.0,
+		"chunk_size_m": 160.0,
+		"lod_radii_chunks": [
+			1,
+			2,
+			4
+		],
+		"lod_subdivisions": [
+			20,
+			10,
+			5
+		],
+		"prop_radius_chunks": 2,
+		"max_height_m_full_scale": 2200.0,
+		"sea_level": 0.04,
+		"skirt_depth_m": 12.0,
+		"max_parallel_builds": 2
+	},
+	"region_order": [
+		"jungle",
+		"mountains",
+		"snow",
+		"lava_ash",
+		"desert"
+	],
+	"regions": {
+		"jungle": {
+			"display_name": "Jungle",
+			"center": [
+				0.29,
+				0.68
+			],
+			"color": "#3f7d3a",
+			"mask_color": "#00ff00",
+			"unlock_level": 5,
+			"base_height": 0.09,
+			"relief": 0.1,
+			"props": [
+				{
+					"shape": "cone",
+					"color": "#2c6b2f",
+					"height_m": 9,
+					"radius_m": 2.4,
+					"per_chunk": 26
+				},
+				{
+					"shape": "rock",
+					"color": "#6d7466",
+					"height_m": 1.6,
+					"radius_m": 1.4,
+					"per_chunk": 5
+				}
+			]
+		},
+		"mountains": {
+			"display_name": "Mountains",
+			"center": [
+				0.27,
+				0.33
+			],
+			"color": "#77736b",
+			"mask_color": "#808080",
+			"unlock_level": 14,
+			"base_height": 0.16,
+			"relief": 0.55,
+			"props": [
+				{
+					"shape": "rock",
+					"color": "#6b6862",
+					"height_m": 3.2,
+					"radius_m": 2.6,
+					"per_chunk": 14
+				},
+				{
+					"shape": "cone",
+					"color": "#3d5c41",
+					"height_m": 7,
+					"radius_m": 1.7,
+					"per_chunk": 8
+				}
+			]
+		},
+		"snow": {
+			"display_name": "Snow",
+			"center": [
+				0.62,
+				0.22
+			],
+			"color": "#dfe8ee",
+			"mask_color": "#ffffff",
+			"unlock_level": 5,
+			"base_height": 0.12,
+			"relief": 0.22,
+			"props": [
+				{
+					"shape": "cone",
+					"color": "#a9c4c6",
+					"height_m": 8,
+					"radius_m": 2.0,
+					"per_chunk": 14
+				},
+				{
+					"shape": "rock",
+					"color": "#b9c6cf",
+					"height_m": 2.2,
+					"radius_m": 1.8,
+					"per_chunk": 6
+				}
+			]
+		},
+		"lava_ash": {
+			"display_name": "Lava & Ash",
+			"center": [
+				0.52,
+				0.5
+			],
+			"color": "#3a3231",
+			"mask_color": "#ff0000",
+			"unlock_level": 22,
+			"base_height": 0.14,
+			"relief": 0.32,
+			"props": [
+				{
+					"shape": "rock",
+					"color": "#241f20",
+					"height_m": 2.8,
+					"radius_m": 2.0,
+					"per_chunk": 16
+				},
+				{
+					"shape": "trunk",
+					"color": "#1d1817",
+					"height_m": 5,
+					"radius_m": 0.35,
+					"per_chunk": 6
+				}
+			]
+		},
+		"desert": {
+			"display_name": "Desert",
+			"center": [
+				0.71,
+				0.67
+			],
+			"color": "#cda45e",
+			"mask_color": "#ffff00",
+			"unlock_level": 8,
+			"base_height": 0.08,
+			"relief": 0.08,
+			"props": [
+				{
+					"shape": "trunk",
+					"color": "#5a7d3f",
+					"height_m": 3.5,
+					"radius_m": 0.45,
+					"per_chunk": 8
+				},
+				{
+					"shape": "rock",
+					"color": "#b0854e",
+					"height_m": 2.4,
+					"radius_m": 2.0,
+					"per_chunk": 6
+				}
+			]
+		}
+	},
+	"wildlife": {
+		"species": {
+			"wild_wolf": {
+				"display_name": "Wild Wolf",
+				"biomes": [
+					"mountains",
+					"snow"
+				],
+				"category": "pack",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.5
+			},
+			"wild_boar": {
+				"display_name": "Wild Boar",
+				"biomes": [
+					"jungle",
+					"desert"
+				],
+				"category": "horn",
+				"max_hp": 120,
+				"attack": 12,
+				"defense": 5,
+				"speed": 4.5
+			},
+			"wild_bird": {
+				"display_name": "Wild Bird",
+				"biomes": [
+					"jungle",
+					"mountains",
+					"desert"
+				],
+				"category": "wing",
+				"max_hp": 60,
+				"attack": 7,
+				"defense": 5,
+				"speed": 6
+			},
+			"ash_lizard": {
+				"display_name": "Ash Lizard",
+				"biomes": [
+					"lava_ash"
+				],
+				"category": "venom",
+				"max_hp": 100,
+				"attack": 12,
+				"defense": 5,
+				"speed": 4.5
+			},
+			"wild_lynx": {
+				"display_name": "Wild Lynx",
+				"biomes": [],
+				"category": "fang",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_raccoon": {
+				"display_name": "Wild Raccoon",
+				"biomes": [],
+				"category": "claw",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_owl": {
+				"display_name": "Wild Owl",
+				"biomes": [],
+				"category": "wing",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_coyote": {
+				"display_name": "Wild Coyote",
+				"biomes": [],
+				"category": "pack",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_painted_dog": {
+				"display_name": "Wild Painted Dog",
+				"biomes": [],
+				"category": "pack",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_wolverine": {
+				"display_name": "Wild Wolverine",
+				"biomes": [],
+				"category": "claw",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_gila": {
+				"display_name": "Wild Gila",
+				"biomes": [],
+				"category": "venom",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_ram": {
+				"display_name": "Wild Ram",
+				"biomes": [],
+				"category": "horn",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_tiger": {
+				"display_name": "Wild Tiger",
+				"biomes": [],
+				"category": "fang",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_gorilla": {
+				"display_name": "Wild Gorilla",
+				"biomes": [],
+				"category": "claw",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_falcon": {
+				"display_name": "Wild Falcon",
+				"biomes": [],
+				"category": "wing",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_rhino": {
+				"display_name": "Wild Rhino",
+				"biomes": [],
+				"category": "horn",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_snow_leopard": {
+				"display_name": "Wild Snow Leopard",
+				"biomes": [],
+				"category": "fang",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_polar_bear": {
+				"display_name": "Wild Polar Bear",
+				"biomes": [],
+				"category": "claw",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			},
+			"wild_komodo": {
+				"display_name": "Wild Komodo",
+				"biomes": [],
+				"category": "venom",
+				"max_hp": 90,
+				"attack": 10,
+				"defense": 5,
+				"speed": 5.0
+			}
+		},
+		"normal": {
+			"max_active": 6,
+			"spawn_interval_s": {
+				"min": 4,
+				"max": 9,
+				"default": 6
+			},
+			"spawn_distance_m": {
+				"min": 25,
+				"max": 60,
+				"default": 40
+			},
+			"despawn_distance_m": 140
+		},
+		"packs": {
+			"pack_size": {
+				"min": 8,
+				"max": 10,
+				"default": 10
+			},
+			"max_active": 1,
+			"first_spawn_s": {
+				"min": 20,
+				"max": 40,
+				"default": 30
+			},
+			"spawn_interval_s": {
+				"min": 180,
+				"max": 420,
+				"default": 300
+			},
+			"lifetime_s": 900,
+			"spawn_distance_m": {
+				"min": 120,
+				"max": 260,
+				"default": 180
+			},
+			"spread_m": {
+				"min": 3,
+				"max": 9,
+				"default": 6
+			},
+			"leader_rarity_weights": {
+				"common": 60,
+				"rare": 26,
+				"epic": 10,
+				"legendary": 4
+			}
+		},
+		"aggro_range_m": 14.0,
+		"leash_range_m": 45.0,
+		"attack_range_m": 2.2,
+		"attack_interval_s": 1.6,
+		"max_simultaneous_attackers": 3
+	},
+	"npcs": [
+		{
+			"id": "ranger_moss",
+			"display_name": "Ranger Moss",
+			"role": "quest",
+			"region": "jungle",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Whole packs only, hunter. Leave one standing and the leader's shards scatter.",
+				"Your compass will twitch when a leader is close."
+			],
+			"shop": false
+		},
+		{
+			"id": "trader_ivo",
+			"display_name": "Trader Ivo",
+			"role": "vendor",
+			"region": "jungle",
+			"offset_m": [
+				-9,
+				-5
+			],
+			"dialogue": [
+				"Meat, potions, a few common shards. Coin up front."
+			],
+			"shop": true
+		},
+		{
+			"id": "elder_frost",
+			"display_name": "Elder Frost",
+			"role": "lore",
+			"region": "snow",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"The Beastfall split this island into five hunting grounds.",
+				"The mist lifts only for those who have earned it."
+			],
+			"shop": false
+		},
+		{
+			"id": "trader_sable",
+			"display_name": "Trader Sable",
+			"role": "vendor",
+			"region": "snow",
+			"offset_m": [
+				-9,
+				-5
+			],
+			"dialogue": [
+				"Cold out. Meat keeps well, at least."
+			],
+			"shop": true
+		},
+		{
+			"id": "quartermaster_dune",
+			"display_name": "Quartermaster Dune",
+			"role": "vendor",
+			"region": "desert",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Raid crews of three buy here. Seven warriors minimum, or don't bother."
+			],
+			"shop": true
+		},
+		{
+			"id": "scout_crag",
+			"display_name": "Scout Crag",
+			"role": "lore",
+			"region": "mountains",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"The dire wolf alpha walks these ridges. Few have seen the pack fall."
+			],
+			"shop": false
+		},
+		{
+			"id": "smith_cinder",
+			"display_name": "Smith Cinder",
+			"role": "vendor",
+			"region": "lava_ash",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Everything burns out here. Buy a potion."
+			],
+			"shop": true
+		}
+	]
+}
