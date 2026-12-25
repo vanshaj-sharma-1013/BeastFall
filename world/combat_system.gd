@@ -53,7 +53,7 @@ func find_target(me: Node, reach: float, facing: Vector3) -> Node:
 		var offset: Vector3 = enemy.position() - me.position()
 		offset.y = 0.0
 		var distance := offset.length()
-		if distance > reach + BODY_RADIUS:
+		if distance > reach + enemy.half_width(offset):
 			continue
 		var score := distance + (0.0 if distance < 0.5 or facing.dot(offset / distance) >= cone else reach)
 		if score < best_score:
@@ -88,17 +88,19 @@ func perform(warrior: Node3D, attack: Dictionary, combo := 0) -> void:
 		return
 	var origin := warrior.global_position
 	var facing: Vector3 = warrior.facing()
+	# Settled now, because somebody else may be swapped in before a shot lands.
+	attack = attack.merged({"by_attack": me.attack, "by_category": me.category})
 	match attack.kind:
-		"lunge":
-			_lunge(warrior, attack)
+		"melee":
+			_melee(warrior, attack)
 		"arc", "cone":
 			sweep(me, origin, facing, attack, combo_multiplier(attack, combo), float(attack.arc_deg))
 		"radial":
 			sweep(me, origin, facing, attack, float(attack.multiplier), 360.0)
-		"projectile":
-			_shoot(me, origin, facing, attack, null)
 		"dash":
 			_dash(warrior, attack)
+		"projectile":
+			_shoot(me, origin, facing, attack, null)
 		"executioner":
 			_execute(warrior, attack, target)
 		"whirlwind":
@@ -127,7 +129,7 @@ func sweep(me: Node, origin: Vector3, facing: Vector3, attack: Dictionary, multi
 		var offset: Vector3 = enemy.position() - origin
 		offset.y = 0.0
 		var distance := offset.length()
-		if distance > reach + BODY_RADIUS or absf(enemy.position().y - origin.y) > 2.5:
+		if distance > reach + enemy.half_width(offset) or absf(enemy.position().y - origin.y) > 2.5:
 			continue
 		if arc_deg < 360.0 and distance > 0.5 and rad_to_deg(facing.angle_to(offset)) > arc_deg * 0.5:
 			continue
@@ -140,7 +142,7 @@ func sweep(me: Node, origin: Vector3, facing: Vector3, attack: Dictionary, multi
 
 ## One hit on one target, with its bleed, poison, statuses and knockback.
 func strike(target: Node, me: Node, attack: Dictionary, multiplier: float, push := Vector3.ZERO, armor_pierce := 0.0) -> float:
-	var raw := CombatMath.raw_damage(me.attack, me.category, target.category, multiplier)
+	var raw := _raw_damage(me, attack, target, multiplier)
 	if me.is_summon and target.has_status("marked"):
 		raw *= 1.0 + float(GameData.combat().damage.marked_bonus_for_summons)
 	var dealt: float = target.take_damage(raw, me, attack.get("display_name", attack.kind), push, armor_pierce)
@@ -148,8 +150,7 @@ func strike(target: Node, me: Node, attack: Dictionary, multiplier: float, push 
 		return 0.0
 	if attack.has("dot"):
 		var dot: Dictionary = attack.dot
-		target.add_dot(CombatMath.raw_damage(me.attack, me.category, target.category, float(dot.multiplier_per_tick)),
-				int(dot.ticks), float(dot.duration_s), me, dot.type)
+		target.add_dot(_raw_damage(me, attack, target, float(dot.multiplier_per_tick)), int(dot.ticks), float(dot.duration_s), me, dot.type)
 	if attack.has("status"):
 		target.add_status(attack.status.name, float(attack.status.duration_s))
 	if float(attack.get("stagger_s", 0.0)) > 0.0:
@@ -158,6 +159,11 @@ func strike(target: Node, me: Node, attack: Dictionary, multiplier: float, push 
 		target.add_status("guard_broken", 1.5)
 	hit_landed.emit(target, dealt, me)
 	return dealt
+
+
+## Damage before defense, with the strength of the warrior who started the attack.
+static func _raw_damage(me: Node, attack: Dictionary, target: Node, multiplier: float) -> float:
+	return CombatMath.raw_damage(attack.get("by_attack", me.attack), attack.get("by_category", me.category), target.category, multiplier)
 
 
 ## Pushes a body along the ground. Warriors handle it themselves.
@@ -170,25 +176,26 @@ func shove(body: Node3D, push: Vector3) -> void:
 		_shoves.append({"body": body, "velocity": Vector3(push.x, 0.0, push.z) / 0.2, "left": 0.2})
 
 
-func _lunge(warrior: Node3D, attack: Dictionary) -> void:
+## One hit on the nearest enemy in front. Nobody moves: the warrior strikes from where it stands.
+func _melee(warrior: Node3D, attack: Dictionary) -> void:
 	var me: Node = warrior.health
 	var facing: Vector3 = warrior.facing()
 	var target: Node = null
-	var nearest := INF
+	var nearest := float(attack.range_m)
 	for enemy in enemies_of(me):
 		var offset: Vector3 = enemy.position() - warrior.global_position
 		offset.y = 0.0
 		var distance := offset.length()
-		if distance <= float(attack.range_m) + BODY_RADIUS and distance < nearest and (distance < 0.5 or rad_to_deg(facing.angle_to(offset)) <= float(attack.arc_deg) * 0.5):
+		var gap: float = distance - enemy.half_width(offset)
+		if gap <= nearest and (distance < 0.5 or rad_to_deg(facing.angle_to(offset)) <= float(attack.arc_deg) * 0.5):
 			target = enemy
-			nearest = distance
-	var step := minf(float(attack.range_m), maxf(0.0, nearest - 0.9)) if target != null else 0.8
-	warrior.dash(facing, step, 16.0)
+			nearest = gap
 	if target != null:
 		strike(target, me, attack, float(attack.multiplier), facing * float(attack.get("knockback_m", 0.0)))
 	_fan(warrior.global_position, facing, float(attack.range_m), float(attack.arc_deg), _color(me, attack))
 
 
+## Charges through everyone in a straight line.
 func _dash(warrior: Node3D, attack: Dictionary) -> void:
 	var me: Node = warrior.health
 	var facing: Vector3 = warrior.facing()
@@ -198,10 +205,11 @@ func _dash(warrior: Node3D, attack: Dictionary) -> void:
 		var offset: Vector3 = enemy.position() - start
 		offset.y = 0.0
 		var along := offset.dot(facing)
-		var across := (offset - facing * along).length()
-		if along > -0.3 and along <= reach + BODY_RADIUS and across <= float(attack.width_m) * 0.5 + BODY_RADIUS:
+		var across := offset - facing * along
+		if along > -0.3 and along <= reach + enemy.half_width(facing) and across.length() <= float(attack.width_m) * 0.5 + enemy.half_width(across):
 			strike(enemy, me, attack, float(attack.multiplier), facing * float(attack.knockback_m))
-	warrior.dash(facing, reach, float(attack.speed_mps))
+	# A dodge or a swap pressed meanwhile waits until the charge is over.
+	warrior.hold(warrior.dash(facing, reach, float(attack.speed_mps)) + float(GameData.combat().input.follow_through_s))
 	_fan(start + facing * reach * 0.5, facing, reach * 0.55, 50.0, _color(me, attack))
 
 
@@ -214,6 +222,7 @@ func _execute(warrior: Node3D, attack: Dictionary, target: Node) -> void:
 	var leap := maxf(0.0, offset.length() - 1.0)
 	var seconds: float = warrior.dash(offset.normalized(), leap, float(attack.leap_speed_mps))
 	if seconds > 0.0:
+		warrior.hold(seconds + float(GameData.combat().input.follow_through_s))
 		await get_tree().create_timer(seconds, false, true).timeout
 	if not is_instance_valid(warrior) or warrior.is_ko() or not is_instance_valid(target) or target.is_dead():
 		return
@@ -363,7 +372,7 @@ func _pool(me: Node, attack: Dictionary, at: Vector3) -> void:
 	disc.height = 0.05
 	var node := _glow(disc, Color(_color(me, attack), 0.4))
 	node.global_position = at + Vector3.UP * 0.08
-	_pools.append({"me": me, "rules": rules, "pos": at, "left": float(rules.duration_s), "wait": 0.0, "node": node})
+	_pools.append({"me": me, "rules": rules, "attack": attack, "pos": at, "left": float(rules.duration_s), "wait": 0.0, "node": node})
 
 
 func _update_pools(delta: float) -> void:
@@ -382,7 +391,7 @@ func _update_pools(delta: float) -> void:
 		for enemy in enemies_of(me):
 			var gap: Vector3 = enemy.position() - pool.pos
 			if Vector2(gap.x, gap.z).length() <= float(rules.radius_m) and absf(gap.y) < 2.0:
-				enemy.add_dot(CombatMath.raw_damage(me.attack, me.category, enemy.category, float(rules.multiplier_per_tick)), 1, 0.01, me, "poison")
+				enemy.add_dot(_raw_damage(me, pool.attack, enemy, float(rules.multiplier_per_tick)), 1, 0.01, me, "poison")
 				enemy.add_status("slow", float(rules.tick_s) + 0.1, float(rules.slow))
 
 
@@ -419,12 +428,17 @@ func _update_whirls(delta: float) -> void:
 		if whirl.left <= 0.0 or not is_instance_valid(warrior) or warrior.is_ko():
 			_whirls.erase(whirl)
 			continue
-		if whirl.spin <= 0.0:
+		if whirl.spin <= 0.0 and not warrior.is_rolling():
 			whirl.spin = maxf(0.2, warrior.move_length(attack.animation))
 			warrior.play_combat(attack.animation)
 		if whirl.wait <= 0.0:
 			whirl.wait = float(attack.tick_s)
 			sweep(warrior.health, warrior.global_position, warrior.facing(), attack, float(attack.multiplier), 360.0)
+
+
+## Ends a whirlwind when its warrior is swapped out.
+func forget(warrior: Node3D) -> void:
+	_whirls = _whirls.filter(func(whirl: Dictionary) -> bool: return whirl.warrior != warrior)
 
 
 func _update_summons(delta: float) -> void:
@@ -460,7 +474,7 @@ func _update_summons(delta: float) -> void:
 # --- Effects -------------------------------------------------------------------------------------
 
 func _color(me: Node, attack: Dictionary) -> Color:
-	return COLORS.get("" if attack.get("kind", "") == "radial" else me.category, COLORS[""])
+	return COLORS.get("" if attack.get("kind", "") == "radial" else attack.get("by_category", me.category), COLORS[""])
 
 
 func _glow(mesh: Mesh, color: Color) -> MeshInstance3D:

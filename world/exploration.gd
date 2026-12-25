@@ -16,6 +16,7 @@ const GraphicsSettings := preload("res://systems/graphics_settings.gd")
 const Health := preload("res://systems/health.gd")
 const CombatSystem := preload("res://world/combat_system.gd")
 const Warrior := preload("res://characters/base_warrior.gd")
+const ActionQueue := preload("res://characters/action_queue.gd")
 const WildAnimal := preload("res://characters/wild_animal.gd")
 const Hud := preload("res://ui/hud.gd")
 const Messages := preload("res://ui/messages.gd")
@@ -52,6 +53,9 @@ var _graphics: Dictionary = {}
 var _fps_check := 0.0
 var _render_scale := 1.0
 var _hitstop_busy := false
+var _actions := ActionQueue.new()
+## The squad's models, kept loaded so a swap does not make the phone stutter.
+var _squad_models: Dictionary = {}
 var _animal_scenes: Dictionary = {}
 ## Groups of defensive animals (like horses) that have been attacked and now fight back.
 var _provoked: Dictionary = {}
@@ -82,6 +86,7 @@ func _ready() -> void:
 	_combat.ground_height = _streamer.ground_height
 	_combat.hit_landed.connect(_on_hit_landed)
 	_player.knocked_out.connect(_on_player_knocked_out)
+	_player.resting_hurt.connect(_on_resting_hurt)
 	_spawner.encounter_spawned.connect(_on_encounter_spawned)
 	_spawner.encounter_removed.connect(_on_encounter_removed)
 	_spawner.rewards_granted.connect(_on_rewards_granted)
@@ -94,6 +99,7 @@ func _ready() -> void:
 	var notch := Messages.notch_inset(get_viewport())
 	_hud.offset_left = notch
 	_hud.offset_right = -notch
+	_cover.add_child(Messages.loading_note())
 	_mist = FogMap.create_mist()
 	add_child(_mist)
 	_spawn_npcs()
@@ -167,7 +173,8 @@ func _process(delta: float) -> void:
 	if pos.distance_to(_mist_center) > 30.0:
 		_mist_center = pos
 		FogMap.update_mist(_mist, _streamer.sampler, _profile.unlocked_regions, pos)
-	_hud.show_status(_profile, GameData.warrior(_player.warrior_id).display_name, _player.hp_ratio(), _player.stamina_ratio())
+	_hud.show_status(_profile, GameData.warrior(_player.warrior_id).display_name, _player.hp_ratio(), _player.stamina_ratio(), _player.is_winded())
+	_hud.show_squad(GameData.warrior(_player.warrior_id), _squad_members())
 	_hud.show_cooldowns({"stomp": _player.cooldown_ratio(2), "skill": _player.cooldown_ratio(3)})
 	_update_compass(pos)
 	_update_npc_prompt(pos)
@@ -178,6 +185,8 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_read_movement()
+	if _menu == null:
+		_play_actions(delta)
 	var pos := _player.global_position
 	_profile.current_region = _streamer.sampler.biome_at(pos.x, pos.z)
 	_spawner.tick(delta, pos, _profile.current_region, can_stand_at)
@@ -213,27 +222,43 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE: _on_action("jump")
 		KEY_C: _on_action("dodge")
 		KEY_Q: _on_action("swap")
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			var place := key.physical_keycode - KEY_1
+			if place < _profile.squad.size():
+				_on_action("swap:" + _profile.squad[place])
 		KEY_F: _on_action("eat")
 		KEY_M: open_menu("map")
 
 
 func _on_action(action: String) -> void:
+	if action == "eat":
+		_eat()
+	else:
+		_actions.press(action)
+
+
+## Starts the next pressed button as soon as the warrior is free for it.
+func _play_actions(delta: float) -> void:
+	var refusal := _actions.update(delta, _player.blocker, _start_action)
+	if not refusal.is_empty():
+		_hud.notify(refusal)
+
+
+func _start_action(action: String) -> void:
 	match action:
 		"slot1", "stomp", "skill":
-			var slot: int = {"slot1": 1, "stomp": 2, "skill": 3}[action]
 			var target := _nearest_actor(_player.global_position, 8.0)
-			if not target.is_empty() and slot != 2:
+			if not target.is_empty() and action != "stomp":
 				_player.face(target.node.global_position - _player.global_position)
-			if not _player.try_slot(slot) and not _combat.last_refusal.is_empty():
-				_hud.notify(_combat.last_refusal)
+			_player.try_slot(Warrior.SLOTS[action])
 		"dodge":
 			_player.try_dodge()
 		"jump":
 			_player.try_jump()
-		"swap":
+		"swap": # Only from the keyboard. On the phone a card names the warrior.
 			_swap_to_next()
-		"eat":
-			_eat()
+		_:
+			_swap_to(action.trim_prefix("swap:"))
 
 
 # --- Squad --------------------------------------------------------------------
@@ -250,21 +275,62 @@ func _activate_warrior(id: String) -> void:
 		_revive_squad()
 		id = _profile.squad[0]
 	var state: Dictionary = _profile.owned_warriors[id]
+	_keep_squad_models()
 	_player.setup(id, state.level, state.hp_ratio)
-	_player.play_combat("swap_in")
+	_player.enter()
 	_hud.set_pad_label("slot1", CombatMath.attack_for(_player.category, 1).get("button", "Attack"))
 
 
-func _swap_to_next() -> void:
+func _keep_squad_models() -> void:
+	var kept := {}
+	for id: String in _profile.squad:
+		var path: String = GameData.warrior(id).glb_path
+		if _squad_models.has(id):
+			kept[id] = _squad_models[id]
+		elif ResourceLoader.exists(path):
+			kept[id] = load(path)
+	_squad_models = kept
+
+
+## What the cards on the right show.
+func _squad_members() -> Array[Dictionary]:
+	var members: Array[Dictionary] = []
+	for id: String in _profile.squad:
+		var active: bool = id == _player.warrior_id
+		var member := _player.member_state(id)
+		member.merge({"id": id, "name": GameData.warrior(id).display_name, "active": active,
+				"hp": _player.hp_ratio() if active else float(_profile.owned_warriors[id].hp_ratio)})
+		members.append(member)
+	return members
+
+
+func _swap_to(id: String) -> void:
+	if id == _player.warrior_id or id not in _profile.squad:
+		return
+	if _profile.owned_warriors[id].hp_ratio <= 0.0:
+		_hud.notify("%s is knocked out." % GameData.warrior(id).display_name)
+		return
+	_store_hp()
+	_activate_warrior(id)
+
+
+## The warrior the swap key brings in, or "" when nobody else can fight.
+func _next_able_warrior() -> String:
 	var squad: Array = _profile.squad
 	var start := squad.find(_player.warrior_id)
 	for i in range(1, squad.size()):
 		var id: String = squad[(start + i) % squad.size()]
 		if _profile.owned_warriors[id].hp_ratio > 0.0:
-			_store_hp()
-			_activate_warrior(id)
-			return
-	_hud.notify("No other warrior is ready.")
+			return id
+	return ""
+
+
+func _swap_to_next() -> void:
+	var next := _next_able_warrior()
+	if next.is_empty():
+		_hud.notify("No other warrior is ready.")
+		return
+	_swap_to(next)
 
 
 func _eat() -> void:
@@ -283,9 +349,21 @@ func _store_hp() -> void:
 func _revive_squad() -> void:
 	for id: String in _profile.squad:
 		_profile.owned_warriors[id].hp_ratio = REVIVE_RATIO
+	_player.refresh_squad()
+
+
+## Poison or bleeding goes on hurting a warrior who was swapped out, and can knock it out.
+func _on_resting_hurt(id: String, share: float) -> void:
+	var state: Dictionary = _profile.owned_warriors[id]
+	if state.hp_ratio <= 0.0:
+		return
+	state.hp_ratio = maxf(0.0, state.hp_ratio - share)
+	if state.hp_ratio <= 0.0:
+		_hud.notify("%s was knocked out while resting." % GameData.warrior(id).display_name)
 
 
 func _on_player_knocked_out() -> void:
+	_actions.clear()
 	_store_hp()
 	await get_tree().create_timer(1.2).timeout
 	if not _player.is_ko():
@@ -333,6 +411,7 @@ func _on_encounter_spawned(encounter: Dictionary) -> void:
 		}
 		# Distances count from the nose.
 		actor.body_m = float(species.length_m) * size * 0.5
+		health.half_length = maxf(health.half_side, actor.body_m)
 		actor.stand_m = float(GameData.world().wildlife.stand_off_m) + actor.body_m
 		health.died.connect(func(_by: Node) -> void: _defeat(actor))
 		health.knocked.connect(func(push: Vector3) -> void: _combat.shove(body, push))
@@ -684,6 +763,7 @@ func open_menu(menu: String) -> void:
 	if _menu != null:
 		return
 	_store_hp()
+	_actions.clear()
 	_menu = (load(MENUS[menu]) as PackedScene).instantiate()
 	if menu == "map":
 		_menu.sampler = _streamer.sampler
@@ -712,6 +792,7 @@ func close_menu() -> void:
 		_activate_warrior(_first_able_warrior())
 	else:
 		_player.set_hp_ratio(_profile.owned_warriors[id].hp_ratio)
+	_keep_squad_models()
 	_save()
 
 

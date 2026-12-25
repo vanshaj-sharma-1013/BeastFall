@@ -71,9 +71,10 @@ static func animations() -> AnimationLibrary:
 	_add_gait("run_loop", 3.6, 38.0, 8.0)
 	_add_gait("sprint_loop", 4.8, 54.0, 18.0)
 	var tuck := {"Spine": Vector2(45, 0), "Head": Vector2(25, 0), "LeftUpperLeg": Vector2(-70, 0), "RightUpperLeg": Vector2(-40, 0), "LeftLowerLeg": Vector2(95, 0), "RightLowerLeg": Vector2(80, 0)}
-	_add("dodge", [0.0, 0.15, 0.35], [{}, tuck, {}])
+	_add("dodge", [0.0, 0.25, 0.6], [{}, tuck, {}])
+	_add("charge", [0.0, 0.15, 0.35], [{}, tuck, {}])
 	var leap := {"LeftUpperLeg": Vector2(-55, 0), "LeftLowerLeg": Vector2(75, 0), "RightUpperLeg": Vector2(-15, 0), "RightLowerLeg": Vector2(35, 0), "LeftUpperArm": Vector2(-35, -45), "RightUpperArm": Vector2(-35, 45)}
-	_add("jump", [0.0, 0.2, 0.4], [{}, leap, leap])
+	_add("jump", [0.0, 0.25, 0.85], [{}, leap, leap])
 	var drop := {"LeftUpperLeg": Vector2(-25, 0), "LeftLowerLeg": Vector2(35, 0), "RightUpperLeg": Vector2(-8, 0), "RightLowerLeg": Vector2(20, 0), "LeftUpperArm": Vector2(0, -30), "RightUpperArm": Vector2(0, 30)}
 	var drop_b := {"LeftUpperLeg": Vector2(-18, 0), "LeftLowerLeg": Vector2(28, 0), "RightUpperLeg": Vector2(-12, 0), "RightLowerLeg": Vector2(26, 0), "LeftUpperArm": Vector2(0, -22), "RightUpperArm": Vector2(0, 22)}
 	_add("fall_loop", [0.0, 0.5, 1.0], [drop, drop_b, drop], true)
@@ -90,7 +91,7 @@ static func animations() -> AnimationLibrary:
 	_add_breathing()
 	# The attack clips reuse the stand-in's few poses.
 	for alias: Array in [["bite", "atk_light_1"], ["strike", "atk_light_2"], ["slash_1", "atk_light_1"], ["slash_2", "atk_light_2"],
-			["slash_3", "atk_light_3"], ["spit", "atk_light_1"], ["charge", "dodge"], ["gust", "atk_heavy"], ["stomp", "atk_heavy"],
+			["slash_3", "atk_light_3"], ["spit", "atk_light_1"], ["gust", "atk_heavy"], ["stomp", "atk_heavy"],
 			["leap_strike", "atk_heavy"], ["spin", "atk_light_3"], ["throw", "atk_light_2"], ["slam", "atk_heavy"], ["volley", "atk_heavy"], ["howl", "swap_in"]]:
 		_library.add_animation(alias[0], _library.get_animation(alias[1]))
 	return _library

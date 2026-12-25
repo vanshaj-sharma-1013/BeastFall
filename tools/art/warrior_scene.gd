@@ -13,7 +13,7 @@ const LOCOMOTION := ["dodge", "jump", "fall_loop", "land"]
 const UPPER_BODY := ["Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 		"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
 ## Crossfade into each state, in seconds.
-const FADE_TO := {"ground": 0.18, "dodge": 0.06, "jump": 0.06, "fall_loop": 0.22, "land": 0.06}
+const FADE_TO := {"ground": 0.18, "dodge": 0.08, "jump": 0.08, "fall_loop": 0.22, "land": 0.08}
 
 
 func _initialize() -> void:
@@ -138,7 +138,7 @@ func _add_layer(tree: AnimationNodeBlendTree, layer: String, below: String, move
 	tree.connect_node(layer + "_rate", 0, layer + "_move")
 	var shot := AnimationNodeOneShot.new()
 	shot.fadein_time = 0.07
-	shot.fadeout_time = 0.2
+	shot.fadeout_time = 0.15
 	if layer == "upper":
 		shot.filter_enabled = true
 		for bone: String in UPPER_BODY:

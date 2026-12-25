@@ -60,7 +60,7 @@ func _show_step(step: Onboarding.Step) -> void:
 		Onboarding.Step.STARTER:
 			_fill_starters()
 		Onboarding.Step.COMPLETE:
-			get_tree().change_scene_to_file.call_deferred(WORLD_SCENE)
+			Messages.open_slow_scene(get_tree(), WORLD_SCENE)
 
 
 func _fill_starters() -> void:

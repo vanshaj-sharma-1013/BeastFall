@@ -9,9 +9,10 @@ extends SceneTree
 ## points. The source may run backwards. "hit" is when the blow lands; it is stored in the clip as
 ## the marker "impact", and the game stretches the clip so it always falls on the attack's windup.
 ##
-## Walking gaits become one cycle of exactly 1 s, all in step with each other, so they can be mixed
-## freely. The clip remembers how far one cycle carries the body ("stride", in leg lengths), which
-## the game uses to turn ground speed into step rate. That is what keeps the feet from sliding.
+## Walking gaits are played exactly as Mixamo made them. They are only stored as one cycle of 1 s, all
+## in step with each other, so they can be mixed freely. The clip remembers how long the cycle really
+## takes ("cycle_s") and how far it carries the body ("stride", in leg lengths); the game uses both to
+## turn ground speed into step rate.
 ##
 ## Each combat move is also saved as "<move>_upper" for use on top of walking or running.
 
@@ -29,26 +30,26 @@ const CLEARANCE := {"LeftToes": 0.0, "RightToes": 0.0, "LeftFoot": 0.055, "Right
 		"UpperChest": 0.13, "Head": 0.10, "LeftHand": 0.04, "RightHand": 0.04, "LeftLowerArm": 0.05, "RightLowerArm": 0.05,
 		"LeftLowerLeg": 0.06, "RightLowerLeg": 0.06}
 
-## Options: map, hit, loop, gait (how much faster than normal a planted foot passes under the body,
-## the rest of the cycle becoming hang time), hop (extra height while hanging, metres), air ([take-off, landing] in the source: the jump
+## Options: map, hit, loop, gait (a walking cycle), takeoff (when the feet leave the ground), air ([take-off, landing] in the source: the jump
 ## itself is taken out), pin (0 to 1, how firmly the hips stay over the body's own position), whole (the legs belong to the move for this long after the hit, even when
 ## the warrior is moving), stand_in ({file, and any options to use instead}).
 const MOVES := {
 	"idle_loop": {"loop": true},
-	"walk_loop": {"gait": 1.0},
-	"run_loop": {"gait": 1.22, "hop": 0.02},
-	"sprint_loop": {"gait": 1.5, "hop": 0.04},
-	"dodge": {"map": [[0.0, 0.42], [0.34, 1.30], [0.56, 1.70]], "pin": 0.85},
-	"jump": {"map": [[0.0, 0.42], [0.06, 0.53], [0.38, 0.84]], "air": [0.53, 1.12]},
+	"walk_loop": {"gait": true},
+	"run_loop": {"gait": true},
+	"sprint_loop": {"gait": true},
+	"dodge": {"map": [[0.0, 0.40], [0.38, 1.17], [0.62, 1.66]], "pin": 0.85},
+	# One jump from push-off to touch-down. The time in the air matches jump_height_m and gravity.
+	"jump": {"map": [[0.0, 0.40], [0.10, 0.53], [0.853, 1.12]], "air": [0.53, 1.12], "takeoff": 0.10},
 	"fall_loop": {"loop": true, "hang": true},
-	"land": {"file": "jump", "map": [[0.0, 1.13], [0.10, 1.30], [0.46, 1.75]], "air": [0.53, 1.12]},
+	"land": {"file": "jump", "map": [[0.0, 1.12], [0.14, 1.27], [0.55, 1.72]], "air": [0.53, 1.12]},
 	# Reactions.
 	"hit_react": {"map": [[0.0, 0.22], [0.09, 0.42], [0.26, 0.84], [0.50, 1.25]]},
 	"ko": {"map": [[0.0, 0.18], [0.22, 0.60], [0.50, 1.42], [0.66, 1.95], [0.98, 2.57], [1.65, 3.50]]},
 	"ko_female": {"map": [[0.0, 0.20], [0.24, 0.55], [0.55, 0.95], [1.15, 1.86], [1.50, 2.40]]},
 	"swap_in": {"map": [[0.0, 0.10], [0.13, 0.30], [0.32, 0.62], [0.76, 1.45], [1.10, 1.95]]},
 	# Attacks. A bite reaches out with open arms, snaps shut on the hit, holds, then lets go.
-	"bite": {"map": [[0.0, 2.84], [0.06, 2.78], [0.22, 2.28], [0.34, 2.18], [0.52, 2.72], [0.80, 3.35]], "hit": 0.22},
+	"bite": {"map": [[0.0, 2.84], [0.06, 2.78], [0.22, 2.28], [0.34, 2.18], [0.52, 2.72], [0.80, 3.35]], "hit": 0.22, "pin": 0.8},
 	"strike": {"stand_in": {"file": "punch-cross", "map": [[0.0, 0.12], [0.18, 0.31], [0.29, 0.46], [0.58, 1.12]], "hit": 0.18}},
 	"slash_1": {"stand_in": {"file": "sword-regular-a", "map": [[0.0, 0.05], [0.14, 0.24], [0.30, 0.34], [0.64, 0.41]], "hit": 0.14}},
 	"slash_2": {"stand_in": {"file": "sword-regular-b", "map": [[0.0, 0.05], [0.14, 0.26], [0.30, 0.37], [0.64, 0.46]], "hit": 0.14}},
@@ -96,7 +97,7 @@ func _initialize() -> void:
 			continue
 		var clip: Animation
 		if recipe.has("gait"):
-			clip = _gait(move, source, float(recipe.gait), float(recipe.get("hop", 0.0)))
+			clip = _gait(move, source)
 		else:
 			if not recipe.has("map"):
 				recipe = recipe.merged(_find_timing(move, source) if not recipe.get("loop", false) else {"map": [[0.0, 0.0], [source.length, source.length]]})
@@ -105,6 +106,8 @@ func _initialize() -> void:
 		clip.set_meta("from", from)
 		if recipe.has("hit"):
 			clip.add_marker("impact", float(recipe.hit))
+		if recipe.has("takeoff"):
+			clip.add_marker("takeoff", float(recipe.takeoff))
 		if recipe.has("whole"):
 			clip.set_meta("whole", float(recipe.whole))
 		library.add_animation(move, clip)
@@ -340,88 +343,41 @@ func _find_timing(move: String, source: Animation) -> Dictionary:
 
 # --- Walking, running, sprinting ---------------------------------------------------------------------
 
-func _gait(move: String, source: Animation, quicker: float, hop: float) -> Animation:
+## One cycle, at its own rhythm and with nothing added. It only loses the distance it travels, and is
+## raised as a whole if the feet would sink into the ground.
+func _gait(move: String, source: Animation) -> Animation:
 	const N := 480
-	var poses := []
-	var joints := []
-	for i in N + 1:
-		poses.append(_pose(source, source.length * i / N))
-		joints.append(_joints(poses[i]))
-	var travel: float = joints[N].Hips.z - joints[0].Hips.z
-	var natural := travel / source.length
-	# A foot is planted while it hardly moves over the ground and its toes are low.
-	var planted := PackedFloat32Array()
-	var foot_down := {"Left": [], "Right": []}
-	for i in N:
-		var down := false
-		for side: String in ["Left", "Right"]:
-			var toe_speed := absf(joints[i + 1][side + "Toes"].z - joints[i][side + "Toes"].z) * N / source.length
-			var heel_speed := absf(joints[i + 1][side + "Foot"].z - joints[i][side + "Foot"].z) * N / source.length
-			var toe_low: bool = joints[i][side + "Toes"].y < 0.05
-			var heel_low: bool = joints[i][side + "Foot"].y < 0.12
-			var holds: bool = (toe_low and toe_speed < natural * 0.3) or (heel_low and heel_speed < natural * 0.3)
-			foot_down[side].append(holds)
-			down = down or holds
-		planted.append(1.0 if down else 0.0)
-	planted = _blurred(planted, N / 60)
-	# Find how slowly the rest of the cycle must run for the whole to still last one cycle.
-	var slow := 0.2
-	var fast := 1.0
-	var rate := PackedFloat32Array()
-	for attempt in 40:
-		var hang := (slow + fast) * 0.5
-		rate.clear()
-		var total := 0.0
-		for i in N:
-			rate.append(lerpf(hang, quicker, planted[i]))
-			total += 1.0 / rate[i] / N
-		if total > 1.0:
-			slow = hang
-		else:
-			fast = hang
-	var reached := PackedFloat32Array([0.0]) # Moment in the new cycle at which each source sample is shown.
-	for i in N:
-		reached.append(reached[i] + 1.0 / rate[i] / N)
-	# Start the cycle when the left foot is furthest ahead of the right one, by its main wave.
+	var travel := 0.0
+	var sway := 0.0
 	var wave := Vector2.ZERO
+	var start := _pose(source, 0.0)
+	travel = (_pose(source, source.length)["@"].z - start["@"].z) * _scale
 	for i in N:
-		var ahead: float = joints[i].LeftFoot.z - joints[i].RightFoot.z
-		var angle := TAU * reached[i] / reached[N]
-		wave += Vector2(cos(angle), sin(angle)) * ahead * (reached[i + 1] - reached[i])
+		var pose := _pose(source, source.length * i / N)
+		var joints := _joints(pose)
+		var angle := TAU * i / N
+		wave += Vector2(cos(angle), sin(angle)) * (joints.LeftFoot.z - joints.RightFoot.z)
+		sway += pose["@"].x / N
+	# Start the cycle when the left foot is furthest ahead of the right one, by its main wave.
 	var shift := fposmod(wave.angle() / TAU, 1.0)
 	var out := []
 	var times := []
-	var shown := [] # Source sample shown by each key.
-	var sway := 0.0
-	for pose: Dictionary in poses:
-		sway += pose["@"].x / poses.size()
+	var lowest := INF
 	for k in CYCLE_KEYS + 1:
-		var phase := fposmod(float(k % CYCLE_KEYS) / CYCLE_KEYS + shift, 1.0) * reached[N]
-		var i := reached.bsearch(phase, false) - 1
-		i = clampi(i, 0, N - 1)
-		var at := (i + clampf((phase - reached[i]) / (reached[i + 1] - reached[i]), 0.0, 1.0)) / N
+		var at := fposmod(float(k % CYCLE_KEYS) / CYCLE_KEYS + shift, 1.0)
 		var pose := _pose(source, source.length * at)
-		pose["@"] = Vector3(pose["@"].x - sway, pose["@"].y + hop * (1.0 - planted[i]) / _scale, pose["@"].z - poses[0]["@"].z - travel / _scale * at)
+		pose["@"] = Vector3(pose["@"].x - sway, pose["@"].y, pose["@"].z - start["@"].z - travel / _scale * at)
+		var joints := _joints(pose)
+		lowest = minf(lowest, minf(joints.LeftToes.y, joints.RightToes.y))
 		out.append(pose)
-		shown.append(i)
 		times.append(float(k) / CYCLE_KEYS)
 	_centre(out)
-	_lift_above_ground(out, times)
+	for pose: Dictionary in out.slice(0, CYCLE_KEYS + 1):
+		pose["@"].y -= minf(0.0, lowest) / _scale
 	var clip := _write(out, times, 1.0)
-	# The body must cover exactly what a planted foot sweeps backwards under it.
-	var swept := 0.0
-	var counted := 0
-	for k in CYCLE_KEYS:
-		var here := _joints(out[k])
-		var next := _joints(out[k + 1])
-		for side: String in ["Left", "Right"]:
-			if foot_down[side][shown[k]] and foot_down[side][shown[(k + 1) % CYCLE_KEYS]]:
-				var part := side + ("Toes" if here[side + "Toes"].y < 0.03 else "Foot")
-				swept += (here[part].z - next[part].z) * CYCLE_KEYS
-				counted += 1
-	var stride := swept / counted
-	clip.set_meta("stride", stride / _joints({}).LeftUpperLeg.y)
-	print("%-12s one natural cycle is %.2f m in %.2f s; now %.2f m, a foot is down %.0f%% of the time" % [move, travel, source.length, stride, 100.0 * _mean(planted)])
+	clip.set_meta("stride", travel / _joints({}).LeftUpperLeg.y)
+	clip.set_meta("cycle_s", source.length)
+	print("%-12s one cycle is %.2f m in %.2f s, raised %.0f cm" % [move, travel, source.length, -100.0 * minf(0.0, lowest)])
 	return clip
 
 
@@ -431,23 +387,6 @@ func _centre(poses: Array) -> void:
 		middle += poses[k]["@"].z / (poses.size() - 1)
 	for pose: Dictionary in poses:
 		pose["@"].z -= middle
-
-
-func _blurred(values: PackedFloat32Array, reach: int) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	for i in values.size():
-		var sum := 0.0
-		for d in range(-reach, reach + 1):
-			sum += values[posmod(i + d, values.size())]
-		out.append(sum / (2 * reach + 1))
-	return out
-
-
-func _mean(values: PackedFloat32Array) -> float:
-	var sum := 0.0
-	for value in values:
-		sum += value
-	return sum / values.size()
 
 
 # --- Upper body only -----------------------------------------------------------------------------------

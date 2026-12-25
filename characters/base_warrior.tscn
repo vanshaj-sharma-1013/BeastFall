@@ -125,65 +125,65 @@ animation = &"land"
 advance_mode = 2
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_u0uy8"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_b3h53"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_nabdr"]
 xfade_time = 0.22
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_b5oyu"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_far8g"]
 xfade_time = 0.18
 reset = false
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_f6weh"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_t34s7"]
 xfade_time = 0.22
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_6n8as"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_pihwh"]
 xfade_time = 0.18
 reset = false
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_erxsh"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_a6wsp"]
 xfade_time = 0.22
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_fl5eg"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_w5lkg"]
 xfade_time = 0.18
 reset = false
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_oxjsd"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_35nsf"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_s0xvt"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_bagur"]
 xfade_time = 0.18
 reset = false
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_q3pru"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_d0037"]
-xfade_time = 0.06
+xfade_time = 0.08
 
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_46iqr"]
 xfade_time = 0.22
@@ -265,7 +265,7 @@ animation = &"throw_upper"
 filter_enabled = true
 filters = ["%GeneralSkeleton:Chest", "%GeneralSkeleton:Head", "%GeneralSkeleton:LeftHand", "%GeneralSkeleton:LeftLowerArm", "%GeneralSkeleton:LeftShoulder", "%GeneralSkeleton:LeftUpperArm", "%GeneralSkeleton:Neck", "%GeneralSkeleton:RightHand", "%GeneralSkeleton:RightLowerArm", "%GeneralSkeleton:RightShoulder", "%GeneralSkeleton:RightUpperArm", "%GeneralSkeleton:Spine", "%GeneralSkeleton:UpperChest", "Skeleton3D:Chest", "Skeleton3D:Head", "Skeleton3D:LeftHand", "Skeleton3D:LeftLowerArm", "Skeleton3D:LeftShoulder", "Skeleton3D:LeftUpperArm", "Skeleton3D:Neck", "Skeleton3D:RightHand", "Skeleton3D:RightLowerArm", "Skeleton3D:RightShoulder", "Skeleton3D:RightUpperArm", "Skeleton3D:Spine", "Skeleton3D:UpperChest"]
 fadein_time = 0.07
-fadeout_time = 0.2
+fadeout_time = 0.15
 
 [sub_resource type="AnimationNodeTransition" id="AnimationNodeTransition_7g2l8"]
 xfade_time = 0.07
@@ -348,7 +348,7 @@ animation = &"volley_upper"
 
 [sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_4yhju"]
 fadein_time = 0.07
-fadeout_time = 0.2
+fadeout_time = 0.15
 
 [sub_resource type="AnimationNodeTransition" id="AnimationNodeTransition_by6kq"]
 xfade_time = 0.07
@@ -517,18 +517,18 @@ nodes/life/node = SubResource("AnimationNodeTransition_h1qvj")
 nodes/life/position = Vector2(1180, 120)
 node_connections = [&"output", 0, &"life", &"breathing", 0, &"locomotion", &"breathing", 1, &"breathing_add", &"upper_move", 0, &"bite_upper", &"upper_move", 1, &"strike_upper", &"upper_move", 2, &"slash_1_upper", &"upper_move", 3, &"slash_2_upper", &"upper_move", 4, &"slash_3_upper", &"upper_move", 5, &"spit_upper", &"upper_move", 6, &"charge_upper", &"upper_move", 7, &"gust_upper", &"upper_move", 8, &"stomp_upper", &"upper_move", 9, &"leap_strike_upper", &"upper_move", 10, &"spin_upper", &"upper_move", 11, &"throw_upper", &"upper_move", 12, &"slam_upper", &"upper_move", 13, &"volley_upper", &"upper_move", 14, &"howl_upper", &"upper_move", 15, &"hit_react_upper", &"upper_move", 16, &"swap_in_upper", &"upper_rate", 0, &"upper_move", &"upper", 0, &"breathing", &"upper", 1, &"upper_rate", &"whole_move", 0, &"bite", &"whole_move", 1, &"strike", &"whole_move", 2, &"slash_1", &"whole_move", 3, &"slash_2", &"whole_move", 4, &"slash_3", &"whole_move", 5, &"spit", &"whole_move", 6, &"charge", &"whole_move", 7, &"gust", &"whole_move", 8, &"stomp", &"whole_move", 9, &"leap_strike", &"whole_move", 10, &"spin", &"whole_move", 11, &"throw", &"whole_move", 12, &"slam", &"whole_move", 13, &"volley", &"whole_move", 14, &"howl", &"whole_move", 15, &"hit_react", &"whole_move", 16, &"swap_in", &"whole_rate", 0, &"whole_move", &"whole", 0, &"upper", &"whole", 1, &"whole_rate", &"life", 0, &"whole", &"life", 1, &"down"]
 
-[node name="BaseWarrior" type="CharacterBody3D" unique_id=1979020192]
+[node name="BaseWarrior" type="CharacterBody3D" unique_id=1054854045]
 script = ExtResource("1_y486a")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=455629013]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=147508312]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, 0)
 shape = SubResource("CapsuleShape3D_rl772")
 
-[node name="Rig" type="Node3D" parent="." unique_id=1617868974]
+[node name="Rig" type="Node3D" parent="." unique_id=255250130]
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1234804288]
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1807253246]
 
-[node name="AnimationTree" type="AnimationTree" parent="." unique_id=1112164037]
+[node name="AnimationTree" type="AnimationTree" parent="." unique_id=2008563213]
 active = false
 tree_root = SubResource("AnimationNodeBlendTree_7qbow")
 anim_player = NodePath("../AnimationPlayer")

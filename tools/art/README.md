@@ -37,7 +37,7 @@ Camp positions and plots from step 3 go into `data/world_rules.json` (`center`) 
 ## Warriors from Gaussian-splat files (.ply)
 
 Use these for any warrior that has a splat `.ply` with colours (the raccoon, barn owl, lynx,
-painted dog and scarred coyote so far). `<out>` is a path prefix such as `work/raccoon`.
+painted dog, scarred coyote, wolverine and gila monster so far). `<out>` is a path prefix such as `work/raccoon`.
 
 1. `character_from_splat.py <libs> <scikit-image libs> <folder of splat.py> <model.ply> <out>`
    stands the splat upright (1.85 m, facing +Z), saves reference pictures (`<out>_ref.png`) and
@@ -45,7 +45,9 @@ painted dog and scarred coyote so far). `<out>` is a path prefix such as `work/r
 2. `blender -b --python character_game_mesh_blender.py -- prep <out> 20000 2048` reduces the body to
    20,000 triangles, unwraps it and records where each texel sits on the body.
 3. `character_texture_from_splat.py <libs> <out>` colours every texel the way a splat viewer sees
-   that spot (`<out>_albedo.png`).
+   that spot (`<out>_albedo.png`). If shaggy fur ends up with black specks, run
+   `character_texture_fix_dark.py <libs> <out>` next; it corrects only the spots that came out
+   darker than the splat looks (done for the wolverine).
 4. `blender -b --python character_game_mesh_blender.py -- rig <out> <out>.glb` fits the humanoid
    skeleton, skins the body (a tail follows the hips) and exports the GLB with its texture. Add
    `cut_tail` after the GLB path to remove a tail (done for the lynx).
@@ -84,6 +86,10 @@ The moves come from Mixamo. To add or replace one:
    Look at the move in the test phase (TEST > Moves, with slow motion under View). If the timing is off,
    give the move its own `map` and `hit` in `MOVES`.
 
+Walking, running and sprinting are played exactly as recorded, only up to `quickest_steps` times
+quicker (in `data/combat_rules.json`, under `movement`). The jump is one clip whose time in the air
+matches `jump_height_m` and `gravity`: change its `map` when changing those.
+
 Run `warrior_scene.gd` (from the project's root, like `animal_gaits.gd`) only after changing the move
 lists in `data/roster_manifest.json`; it rebuilds `characters/base_warrior.tscn`.
 
@@ -92,7 +98,7 @@ lists in `data/roster_manifest.json`; it rebuilds `characters/base_warrior.tscn`
 - `character_solid.py <libs> <scikit-image libs> <id> <model.glb> <out.npz>` turns a point-cloud
   export into a solid, upright body.
 - `character_rig_blender.py -- <in.npz> <out.glb> <preview prefix> 12000 r,g,b` reduces it to 12,000
-  triangles, fits a humanoid skeleton and skins it. Only the wolverine stand-in uses this.
+  triangles, fits a humanoid skeleton and skins it. Only the first wolverine stand-in used this; no current model does.
 
 The stand-in moves came from Mesh2Motion: decompress its files with `clips_decode.cjs` and give their
 folder to `build_clips.sh` as the second argument.

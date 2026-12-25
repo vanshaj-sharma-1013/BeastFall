@@ -26,6 +26,7 @@
 		"max": 100,
 		"regen_per_s": 18,
 		"sprint_per_s": 12,
+		"sprint_from": 20,
 		"dodge": 20,
 		"jump": 8
 	}

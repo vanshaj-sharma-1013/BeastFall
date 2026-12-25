@@ -8,6 +8,8 @@ extends CharacterBody3D
 signal slot_used(slot: int, attack: Dictionary, combo: int)
 signal hp_changed(hp: float, max_hp: float)
 signal knocked_out
+## Poison or bleeding hurt a squad member who is off the field. `share` is the part of its full health lost.
+signal resting_hurt(id: String, share: float)
 ## Hook for face rigs. Models with an "expr_<name>" blend shape are driven automatically.
 signal expression_changed(expression: String, weight: float)
 
@@ -17,6 +19,7 @@ const BoneValidator := preload("res://characters/bone_validator.gd")
 const PlaceholderRig := preload("res://characters/placeholder_rig.gd")
 const Health := preload("res://systems/health.gd")
 const FootPlacement := preload("res://characters/foot_placement.gd")
+const ActionQueue := preload("res://characters/action_queue.gd")
 
 ## Places in the animation tree (made by tools/art/warrior_scene.gd).
 const PLAYBACK := "parameters/locomotion/playback"
@@ -27,6 +30,9 @@ const IDLE_FROM := "parameters/locomotion/ground/idle_from/seek_request"
 const LIFE := "parameters/life/transition_request"
 const BREATHING := "parameters/breathing/add_amount"
 const GAITS := ["walk_loop", "run_loop", "sprint_loop"]
+const SLOTS := {"slot1": 1, "stomp": 2, "skill": 3}
+## Share of a roll that plays before the next action may start.
+const ROLL_COMMIT := 0.8
 
 @export var warrior_id := "raccoon"
 @export var level := 1
@@ -60,12 +66,22 @@ var team := "player"
 var combat: Node
 var health: Node = Health.new()
 
+## Seconds left in which a dodge cannot be hit, and of the whole roll.
 var _dodge_left := 0.0
+var _roll_left := 0.0
 var _dodge_direction := Vector3.ZERO
 var _lockout := 0.0
+## Seconds until another action may cut in: until a blow has landed, or a roll is nearly over.
+var _commit := 0.0
+## Ran out of stamina while sprinting. Lasts until the sprint button is let go.
+var _winded := false
+var _sprint_before := false
 var _combo := 0
 var _combo_left := 0.0
 var _cooldowns: Dictionary = {} # slot -> seconds left
+## Stamina, cooldowns, poison and bleeding of the squad members off the field, by warrior id, and when they left.
+var _resting: Dictionary = {}
+var _clock := 0.0
 var _forced_velocity := Vector3.ZERO
 var _forced_left := 0.0
 var _speed_buff := 1.0
@@ -74,6 +90,11 @@ var _blink_in := 2.0
 ## Upward speed while in the air.
 var _rise := 0.0
 var _airborne := false
+## Seconds until the feet leave the ground after pressing jump, and of the jump animation.
+var _takeoff_in := 0.0
+var _jump_left := 0.0
+## The speed chosen on the ground. A jump keeps it.
+var _pace := 0.0
 var _velocity := Vector3.ZERO
 ## How fast the feet really travel over the ground, for the walking animation.
 var _ground_speed := 0.0
@@ -82,6 +103,8 @@ var _lean := 0.0
 var _land_left := 0.0
 ## Metres covered by one cycle of each gait, for this warrior's legs.
 var _strides := [1.5, 3.0, 4.0]
+## Seconds one cycle of each gait takes as it was recorded.
+var _cycles := [1.2, 0.83, 0.53]
 ## The combat move being played: seconds until it hits, until it lets go of the legs, and until it ends.
 var _hit_in := 0.0
 var _legs_busy := 0.0
@@ -109,24 +132,78 @@ func _ready() -> void:
 	setup(warrior_id, level, 1.0)
 
 
-## Turns this node into the given warrior. Also used to swap squad members in place.
+## Turns this node into the given warrior. Also used to swap squad members in place. Health comes from
+## the save; stamina, cooldowns, poison and bleeding are the ones this warrior had when it left the field.
 func setup(id: String, warrior_level: int, hp_ratio: float) -> void:
+	var dots := _change_places(id)
 	warrior_id = id
 	level = warrior_level
 	stats = CombatMath.warrior_stats(id, level)
 	category = GameData.warrior(id).category
 	health.setup(stats.max_hp, stats.defense, stats.attack, category, team)
 	health.set_ratio(hp_ratio)
-	stamina = GameData.energy().stamina.max
+	health.set_dots(dots)
 	_dodge_left = 0.0
+	_roll_left = 0.0
+	_takeoff_in = 0.0
 	_lockout = 0.0
+	_commit = 0.0
+	_winded = false
+	_sprint_before = false # A held sprint button counts as a new press for whoever comes in.
 	_combo = 0
-	_cooldowns.clear()
+	if combat != null:
+		combat.forget(self)
+	_speed_buff_left = 0.0
 	_forced_left = 0.0
 	_velocity = Vector3.ZERO
 	_move_left = 0.0
 	_legs_busy = 0.0
 	_load_model()
+
+
+## Every squad member has its own stamina and cooldowns. Whoever leaves the field takes them along and
+## recovers there just as fast as on the field, so swapping back and forth refills nothing. Poison and
+## bleeding go along too. Returns those of the warrior who comes in.
+func _change_places(id: String) -> Array[Dictionary]:
+	var energy: Dictionary = GameData.energy().stamina
+	if not stats.is_empty(): # The first time there is nobody to replace.
+		_resting[warrior_id] = {"stamina": stamina, "cooldowns": _cooldowns, "since": _clock, "dots": health.dots(), "max_hp": max_hp}
+	var own: Dictionary = _resting.get(id, {"stamina": energy.max, "cooldowns": {}, "since": _clock})
+	_resting.erase(id)
+	var away: float = _clock - own.since
+	stamina = minf(energy.max, own.stamina + energy.regen_per_s * away)
+	_cooldowns = own.cooldowns
+	for slot: int in _cooldowns:
+		_cooldowns[slot] = maxf(0.0, _cooldowns[slot] - away)
+	var dots: Array[Dictionary] = []
+	dots.assign(own.get("dots", []))
+	return dots
+
+
+## Stamina (0 to 1) and effects of any squad member, on the field or off it.
+func member_state(id: String) -> Dictionary:
+	if id == warrior_id:
+		return {"stamina": stamina_ratio(), "effects": health.effects()}
+	if not _resting.has(id):
+		return {"stamina": 1.0, "effects": [] as Array[String]}
+	var energy: Dictionary = GameData.energy().stamina
+	var own: Dictionary = _resting[id]
+	return {"stamina": minf(1.0, (own.stamina + energy.regen_per_s * (_clock - own.since)) / energy.max), "effects": Health.dot_types(own.dots)}
+
+
+## Swapping out is no cure: poison and bleeding run on until they wear off.
+func _hurt_resting(delta: float) -> void:
+	for id: String in _resting:
+		var dots: Array[Dictionary] = _resting[id].dots
+		for dot in Health.due_ticks(dots, delta):
+			resting_hurt.emit(id, dot.amount / _resting[id].max_hp)
+
+
+## Full stamina and ready skills for the whole squad, after it fell back to camp.
+func refresh_squad() -> void:
+	_resting.clear()
+	_cooldowns = {}
+	stamina = GameData.energy().stamina.max
 
 
 ## Turns this warrior into a summoned helper of `caller` with a share of its health and attack.
@@ -144,6 +221,14 @@ func make_summon(caller: Node, hp_share: float, attack_share: float) -> void:
 
 func is_dodging() -> bool:
 	return _dodge_left > 0.0
+
+
+func is_rolling() -> bool:
+	return _roll_left > 0.0
+
+
+func is_winded() -> bool:
+	return _winded
 
 
 func is_ko() -> bool:
@@ -174,26 +259,84 @@ func socket(socket_name: String) -> BoneAttachment3D:
 	return _rig.find_child("Socket_" + socket_name, true, false) as BoneAttachment3D
 
 
+## Why "slot1", "stomp", "skill", "dodge", "jump" or "swap:<id>" cannot start now: "" when it can,
+## ActionQueue.WAIT when it only has to wait for the current move, or a message for the player.
+func blocker(action: String) -> String:
+	if is_ko() or _commit > 0.0 or _takeoff_in > 0.0:
+		return ActionQueue.WAIT
+	if action.begins_with("swap"):
+		return ""
+	if is_staggered():
+		return ActionQueue.WAIT
+	if action in ["dodge", "jump"]:
+		if _airborne:
+			return ActionQueue.WAIT
+		return "" if stamina >= CombatMath.stamina_cost(warrior_id, action) else "Out of stamina"
+	var slot: int = SLOTS[action]
+	if _lockout > 0.0:
+		return ActionQueue.WAIT
+	var attack := CombatMath.attack_for(category, slot)
+	if cooldown_left(slot) > 0.0:
+		return ActionQueue.WAIT if cooldown_left(slot) < 0.5 else "%s is ready in %d s" % [attack.display_name, ceili(cooldown_left(slot))]
+	if stamina < CombatMath.attack_stamina(warrior_id, attack):
+		return "Out of stamina"
+	if combat != null and not combat.can_use(self, attack):
+		return combat.last_refusal
+	return ""
+
+
 func try_dodge() -> bool:
-	if is_ko() or is_dodging() or _airborne or not _spend("dodge"):
+	if not blocker("dodge").is_empty() or not _spend("dodge"):
 		return false
+	_end_moves()
+	_forced_left = 0.0
 	_dodge_left = GameData.combat().movement.dodge_duration_s
+	_roll_left = move_length("dodge")
+	_commit = _roll_left * ROLL_COMMIT
 	_dodge_direction = move_direction.normalized() if move_direction.length() > 0.1 else facing()
+	var playback: AnimationNodeStateMachinePlayback = _tree.get(PLAYBACK)
+	if playback.get_current_node() == "dodge":
+		playback.start("dodge") # A second roll straight after the first.
 	return true
 
 
+## The knees bend for a moment before the feet leave the ground.
 func try_jump() -> bool:
-	if is_ko() or is_dodging() or _airborne or not _spend("jump"):
+	if not blocker("jump").is_empty() or not _spend("jump"):
 		return false
-	var movement: Dictionary = GameData.combat().movement
-	_rise = sqrt(2.0 * float(movement.gravity) * float(movement.jump_height_m))
-	_airborne = true
+	_end_moves()
+	var clip := _player.get_animation("jump")
+	_takeoff_in = clip.get_marker_time("takeoff") if clip.has_marker("takeoff") else 0.01
+	_jump_left = clip.length + 0.08
 	return true
+
+
+## Comes in for another squad member.
+func enter() -> void:
+	play_combat("swap_in")
+	_commit = float(GameData.combat().input.swap_commit_s)
+
+
+## Lets nothing cut in for `seconds`, for moves whose length depends on the target, such as a leap.
+func hold(seconds: float) -> void:
+	_commit = maxf(_commit, seconds)
+
+
+## Lets go of a roll or an attack that is almost over, so the next action shows in full.
+func _end_moves() -> void:
+	_roll_left = 0.0
+	_dodge_left = 0.0
+	_move_left = 0.0
+	_hit_in = 0.0
+	_legs_busy = 0.0
+	_whole_body = false
+	for layer: String in ["upper", "whole"]:
+		_tree.set("parameters/%s/request" % layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 
 ## Uses attack slot 1, 2 or 3. Returns false when it cannot be used right now.
 func try_slot(slot: int) -> bool:
-	if is_ko() or is_dodging() or is_staggered() or _lockout > 0.0 or cooldown_left(slot) > 0.0:
+	if is_ko() or is_staggered() or _commit > 0.0 or _takeoff_in > 0.0 or _lockout > 0.0 or cooldown_left(slot) > 0.0:
 		return false
 	var attack := CombatMath.attack_for(category, slot)
 	if attack.is_empty() or (combat != null and not combat.can_use(self, attack)):
@@ -202,6 +345,8 @@ func try_slot(slot: int) -> bool:
 	if stamina < cost:
 		return false
 	stamina -= cost
+	_roll_left = 0.0
+	_dodge_left = 0.0
 	var combo := 0
 	var steps: Array = attack.get("combo_multipliers", [])
 	if not steps.is_empty():
@@ -213,7 +358,9 @@ func try_slot(slot: int) -> bool:
 	_combo_left = _lockout + float(attack.get("combo_window_s", 0.0))
 	_cooldowns[slot] = float(attack.cooldown_s)
 	var animation = attack.animation
-	play_combat(animation[combo] if animation is Array else animation, float(attack.get("impact_s", attack.get("windup_s", 0.0))))
+	var hits_in := float(attack.get("impact_s", attack.get("windup_s", 0.0)))
+	_commit = hits_in + float(GameData.combat().input.follow_through_s)
+	play_combat(animation[combo] if animation is Array else animation, hits_in)
 	_move_scale = float(attack.get("move_scale", 1.0))
 	slot_used.emit(slot, attack, combo)
 	if combat != null:
@@ -255,9 +402,9 @@ func buff_speed(scale: float, seconds: float) -> void:
 	_speed_buff_left = seconds
 
 
-## A blow makes the warrior flinch, unless it is busy with an attack or still flinching.
+## A blow makes the warrior flinch, unless it is busy with a move or still flinching.
 func _on_damaged(_amount: float, _attacker: Node, type: String) -> void:
-	if is_ko() or type in ["bleed", "poison"] or _lockout > 0.0:
+	if is_ko() or type in ["bleed", "poison"] or _lockout > 0.0 or _commit > 0.0 or is_rolling():
 		return
 	if _move != "hit_react" or _move_left < move_length("hit_react") * 0.5:
 		play_combat("hit_react")
@@ -266,6 +413,7 @@ func _on_damaged(_amount: float, _attacker: Node, type: String) -> void:
 ## Staggering interrupts whatever the warrior was doing for as long as it lasts.
 func _on_status_added(status: String, seconds: float) -> void:
 	if status == "stagger" and not is_ko():
+		_roll_left = 0.0
 		play_combat("hit_react", 0.0, move_length("hit_react") / maxf(0.1, seconds))
 
 
@@ -295,7 +443,7 @@ func play_combat(move: String, hits_in := 0.0, rate := 1.0) -> void:
 	_move_left = clip.length / rate if _hit_in <= 0.0 else _hit_in + clip.length - hit
 	_move_scale = 1.0
 	_legs_busy = maxf(0.0, _hit_in) + float(clip.get_meta("whole")) if clip.has_meta("whole") else 0.0
-	_whole_body = _legs_busy > 0.0 or (_ground_speed < 0.5 and not _airborne)
+	_whole_body = _legs_busy > 0.0 or (_ground_speed < 0.5 and not _airborne and _takeoff_in <= 0.0)
 	for layer: String in ["upper", "whole"]:
 		_tree.set("parameters/%s_move/transition_request" % layer, move)
 		_tree.set("parameters/%s_rate/scale" % layer, rate)
@@ -348,7 +496,10 @@ func snap_to_ground() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
+	_hurt_resting(delta)
 	_lockout = maxf(0.0, _lockout - delta)
+	_commit = maxf(0.0, _commit - delta)
 	_combo_left = maxf(0.0, _combo_left - delta)
 	for slot: int in _cooldowns:
 		_cooldowns[slot] = maxf(0.0, _cooldowns[slot] - delta)
@@ -363,6 +514,14 @@ func _physics_process(delta: float) -> void:
 	var forced := Vector3.ZERO # Dashes, knockbacks and dodges move the body whatever it wants.
 	var sprinting := false
 	var push := move_direction.length()
+	_update_breath()
+	if _takeoff_in > 0.0 and not is_ko():
+		_takeoff_in -= delta
+		if _takeoff_in <= 0.0:
+			_rise = sqrt(2.0 * float(movement.gravity) * float(movement.jump_height_m))
+			_airborne = true
+	_jump_left -= delta
+	_dodge_left -= delta
 	if is_ko():
 		_velocity = Vector3.ZERO
 	elif _forced_left > 0.0:
@@ -370,27 +529,34 @@ func _physics_process(delta: float) -> void:
 		forced = _forced_velocity
 	elif is_staggered():
 		pass
-	elif is_dodging():
-		_dodge_left -= delta
-		forced = _dodge_direction * float(movement.dodge_speed)
-		_velocity = move_direction.normalized() * float(movement.run_speed) if push > 0.1 else Vector3.ZERO
+	elif is_rolling():
+		# Fast at first and slower towards the end. Covers dodge_distance_m in all.
+		var length := move_length("dodge")
+		var done := clampf(1.0 - _roll_left / length, 0.0, 1.0)
+		_roll_left -= delta
+		forced = _dodge_direction * float(movement.dodge_distance_m) / length * (1.0 - 0.6 * done * done) / 0.8
+		_velocity = forced
 		state = "dodge"
 	elif push > 0.1:
 		# A light push on the stick walks, a full push runs.
 		var walking := push < float(movement.walk_below_stick) and not wants_sprint
-		sprinting = wants_sprint and not _airborne and _spend("sprint_per_s", delta)
-		var speed: float = movement.sprint_speed if sprinting else (movement.walk_speed if walking else movement.run_speed)
+		sprinting = wants_sprint and not _winded and not _airborne and _sprint(delta)
+		if not _airborne:
+			_pace = movement.sprint_speed if sprinting else (movement.walk_speed if walking else movement.run_speed)
+		var speed := maxf(_pace, float(movement.walk_speed))
 		if water_y - global_position.y > 0.35 and not _airborne:
 			speed *= float(movement.wade_speed_scale)
 		if _legs_busy > 0.0:
 			speed *= _move_scale
 		wanted = move_direction.normalized() * speed * speed_scale * _speed_buff * (1.0 - health.status_value("slow"))
+	if push <= 0.1 and not _airborne:
+		_pace = movement.run_speed
 	if not sprinting:
 		var energy: Dictionary = GameData.energy().stamina
 		stamina = minf(energy.max, stamina + energy.regen_per_s * delta)
 	var facing_before := _rig.rotation.y
 	if _forced_left <= 0.0:
-		face(forced if is_dodging() else wanted, 1.0 - exp(-14.0 * delta))
+		face(forced if state == "dodge" else wanted, 1.0 - exp(-14.0 * delta))
 	if forced == Vector3.ZERO:
 		_velocity = _velocity.move_toward(wanted, delta * float(movement.acceleration if wanted.length() >= _velocity.length() else movement.braking))
 	var before := global_position
@@ -399,8 +565,8 @@ func _physics_process(delta: float) -> void:
 		_ground_speed = Vector2(global_position.x - before.x, global_position.z - before.z).length() / delta
 	_fall(delta)
 	_land_left -= delta
-	if _airborne:
-		state = "jump" if _rise > 0.0 else "fall_loop"
+	if _airborne or _takeoff_in > 0.0:
+		state = "jump" if _jump_left > 0.0 else "fall_loop"
 	elif _land_left > 0.0 and _ground_speed < 1.0 and state == "ground":
 		state = "land"
 	_animate(delta, wrapf(_rig.rotation.y - facing_before, -PI, PI) / delta)
@@ -421,7 +587,9 @@ func _animate(delta: float, turning: float) -> void:
 	var stride: float = lerpf(_strides[below], _strides[below + 1], gait - below)
 	_moving = move_toward(_moving, clampf(_ground_speed / walk, 0.0, 1.0), delta * 6.0)
 	_tree.set(GAIT, gait)
-	_tree.set(GAIT_RATE, _ground_speed / stride)
+	# Legs move at most this much quicker than they were recorded, or running looks frantic.
+	var quickest: float = float(movement.quickest_steps) / lerpf(_cycles[below], _cycles[below + 1], gait - below)
+	_tree.set(GAIT_RATE, minf(_ground_speed / stride, quickest))
 	_tree.set(MOVING, _moving)
 	# Lean into turns, more at speed.
 	var most := deg_to_rad(float(movement.turn_lean_deg))
@@ -429,7 +597,7 @@ func _animate(delta: float, turning: float) -> void:
 	_rig.rotation.z = _lean
 	if _feet != null:
 		_feet.moving = _moving
-		_feet.grip = move_toward(_feet.grip, 0.0 if _airborne or is_dodging() or is_ko() else 1.0, delta * 8.0)
+		_feet.grip = move_toward(_feet.grip, 0.0 if _airborne or is_rolling() or is_ko() else 1.0, delta * 8.0)
 
 
 ## Moves along the ground, sliding along anything it may not enter or climb.
@@ -475,8 +643,25 @@ func _fall(delta: float) -> void:
 		global_position.y = floor_y
 		_airborne = false
 		if _rise < -4.0:
-			_land_left = move_length("land") * 0.75
+			_land_left = move_length("land") * 0.85
 		_rise = 0.0
+
+
+## Someone who ran out of stamina runs on normally. To sprint again the button must be let go and
+## pressed once more, with some stamina back.
+func _update_breath() -> void:
+	if not wants_sprint:
+		_winded = false
+	elif not _sprint_before:
+		_winded = stamina < float(GameData.energy().stamina.sprint_from)
+	_sprint_before = wants_sprint
+
+
+func _sprint(delta: float) -> bool:
+	_winded = not _spend("sprint_per_s", delta)
+	if _winded:
+		stamina = 0.0
+	return not _winded
 
 
 func _spend(action: String, scale_by := 1.0) -> bool:
@@ -561,7 +746,8 @@ func _load_model() -> void:
 		leg = skeleton.get_bone_global_rest(skeleton.find_bone("LeftUpperLeg")).origin.y
 	for i in GAITS.size():
 		var clip := library.get_animation(GAITS[i])
-		_strides[i] = leg * float(clip.get_meta("stride", [1.9, 4.0, 5.0][i]))
+		_strides[i] = leg * float(clip.get_meta("stride", [1.9, 3.4, 3.4][i]))
+		_cycles[i] = float(clip.get_meta("cycle_s", [1.2, 0.83, 0.53][i]))
 	_tree.active = true
 	_tree.set(BREATHING, 1.0)
 	_tree.set(LIFE, "up")

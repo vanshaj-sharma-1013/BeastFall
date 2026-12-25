@@ -115,13 +115,21 @@
 		"acceleration": 42.0,
 		"braking": 55.0,
 		"turn_lean_deg": 11.0,
-		"dodge_speed": 16.0,
+		"quickest_steps": 1.3,
+		"dodge_distance_m": 5.6,
 		"dodge_duration_s": 0.35,
 		"jump_height_m": 1.7,
 		"gravity": 24.0,
 		"max_climb_deg": 52.0,
 		"wade_depth_m": 0.95,
 		"wade_speed_scale": 0.62
+	},
+	"input": {
+		"_about": "Buttons pressed during another move wait their turn: up to queue_size of them, each for keep_s. A blow is followed through for follow_through_s before another move may cut in; a swap holds for swap_commit_s.",
+		"queue_size": 3,
+		"keep_s": 1.6,
+		"follow_through_s": 0.1,
+		"swap_commit_s": 0.3
 	},
 	"damage": {
 		"_formula": "final = max(minimum, attack * multiplier * type_advantage - defense * (1 - armor_pierce)); damage over time ignores defense",
@@ -151,7 +159,7 @@
 			"slot1": {
 				"display_name": "Strangle Bite",
 				"button": "Bite",
-				"kind": "lunge",
+				"kind": "melee",
 				"animation": "bite",
 				"multiplier": 1.2,
 				"range_m": 1.8,
@@ -335,7 +343,7 @@
 			"slot1": {
 				"display_name": "Alpha Strike",
 				"button": "Strike",
-				"kind": "lunge",
+				"kind": "melee",
 				"animation": "strike",
 				"multiplier": 0.9,
 				"range_m": 1.8,

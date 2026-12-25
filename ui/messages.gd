@@ -66,6 +66,37 @@ static func notch_width(window: Vector2i, safe: Rect2i, shown_width: float) -> f
 	return maxi(0, maxi(safe.position.x, window.x - safe.end.x)) * shown_width / window.x
 
 
+## Opens a scene that a phone needs several seconds to get on the screen. The note stays until the new
+## scene has drawn its first picture, or the game would look frozen.
+static func open_slow_scene(tree: SceneTree, path: String) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var back := ColorRect.new()
+	back.color = Color(0.7, 0.84, 0.95) # Like the world's own cover, which takes over from it.
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	back.add_child(loading_note())
+	layer.add_child(back)
+	tree.root.add_child(layer)
+	await tree.create_timer(0.1).timeout # Time to draw it.
+	if tree.change_scene_to_file(path) == OK:
+		await tree.scene_changed
+		await tree.process_frame
+		await tree.process_frame
+	layer.queue_free()
+
+
+## Shown in the middle of a screen that is still loading.
+static func loading_note() -> Label:
+	var note := Label.new()
+	note.text = "Loading..."
+	note.add_theme_font_size_override("font_size", 30)
+	note.add_theme_color_override("font_color", Color(0.12, 0.2, 0.26))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return note
+
+
 static func clear(container: Node) -> void:
 	for child in container.get_children():
 		container.remove_child(child)

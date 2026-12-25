@@ -48,9 +48,8 @@ static func open_world(tree: SceneTree, start_over := false) -> void:
 	SaveManager.save_dir = settings().save_dir
 	SaveManager.current = make_profile(start_over)
 	SaveManager.save_current()
-	if tree.change_scene_to_file(WORLD_SCENE) == OK:
-		await tree.scene_changed
-		tree.current_scene.add_child((load(PANEL) as GDScript).new())
+	await Messages.open_slow_scene(tree, WORLD_SCENE)
+	tree.current_scene.add_child((load(PANEL) as GDScript).new())
 
 
 ## Back to the normal game's first screen and the normal save folder.

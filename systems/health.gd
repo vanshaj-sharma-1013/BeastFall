@@ -21,6 +21,9 @@ var category := ""
 var team := ""
 ## The node that moves. Hits are measured from its position.
 var body: Node3D
+## Half the body's width, and half its length for animals, which are longer than they are wide.
+var half_side := 0.45
+var half_length := 0.45
 ## Optional func() -> bool. A dodging warrior returns false and takes no hit.
 var can_be_hit := Callable()
 ## Summons deal extra damage to marked targets.
@@ -56,6 +59,14 @@ func ratio() -> float:
 
 func position() -> Vector3:
 	return body.global_position if body != null else Vector3.ZERO
+
+
+## How far the body reaches from its middle along `direction`, so attacks count to its edge.
+func half_width(direction: Vector3) -> float:
+	var flat := Vector3(direction.x, 0.0, direction.z)
+	if body == null or half_length <= half_side or flat.length() < 0.01:
+		return half_side
+	return lerpf(half_side, half_length, absf(body.global_basis.z.normalized().dot(flat.normalized())))
 
 
 ## Whether `other` may hurt this: never itself, never a teammate.
@@ -113,17 +124,53 @@ func _process(delta: float) -> void:
 		_statuses[status].left -= delta
 		if _statuses[status].left <= 0.0:
 			_statuses.erase(status)
-	for dot: Dictionary in _dots.duplicate():
+	for dot in due_ticks(_dots, delta):
+		if not is_dead():
+			var source: Node = dot.attacker if is_instance_valid(dot.attacker) else null
+			_lose(dot.amount, source, dot.type, Vector3.ZERO)
+
+
+## Moves poison and bleeding on by `delta`, drops what has worn off, and returns those that hurt now.
+static func due_ticks(dots_: Array[Dictionary], delta: float) -> Array[Dictionary]:
+	var due: Array[Dictionary] = []
+	for dot: Dictionary in dots_.duplicate():
 		dot.wait -= delta
 		if dot.wait > 0.0:
 			continue
 		dot.wait += dot.interval
 		dot.ticks -= 1
 		if dot.ticks <= 0:
-			_dots.erase(dot)
-		if not is_dead():
-			var source: Node = dot.attacker if is_instance_valid(dot.attacker) else null
-			_lose(dot.amount, source, dot.type, Vector3.ZERO)
+			dots_.erase(dot)
+		due.append(dot)
+	return due
+
+
+## The poison and bleeding at work, for a warrior who leaves the field and takes them along.
+func dots() -> Array[Dictionary]:
+	return _dots.duplicate()
+
+
+## Everything at work right now, for the screen: "poison", "bleed" and the statuses.
+func effects() -> Array[String]:
+	var found := dot_types(_dots)
+	for status: String in ["stagger", "slow", "marked"]:
+		if has_status(status):
+			found.append(status)
+	return found
+
+
+static func dot_types(dots_: Array[Dictionary]) -> Array[String]:
+	var found: Array[String] = []
+	for dot in dots_:
+		if dot.type not in found:
+			found.append(dot.type)
+	return found
+
+
+func set_dots(dots_: Array[Dictionary]) -> void:
+	_dots.clear()
+	if not is_dead():
+		_dots.append_array(dots_)
 
 
 func _lose(amount: float, attacker: Node, damage_type: String, knockback: Vector3) -> float:

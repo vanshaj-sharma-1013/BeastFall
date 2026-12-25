@@ -23,6 +23,8 @@ const Health := preload("res://systems/health.gd")
 const CombatSystem := preload("res://world/combat_system.gd")
 const WildAnimal := preload("res://characters/wild_animal.gd")
 const Messages := preload("res://ui/messages.gd")
+const ActionQueue := preload("res://characters/action_queue.gd")
+const Hud := preload("res://ui/hud.gd")
 
 const NOW := 1_800_000_000
 const TEST_SAVE_DIR := "user://test_saves"
@@ -64,6 +66,16 @@ func _initialize() -> void:
 	test_attacks()
 	_group = "test_warrior_motion"
 	test_warrior_motion()
+	_group = "test_fast_actions"
+	test_fast_actions()
+	_group = "test_own_condition"
+	test_own_condition()
+	_group = "test_attack_reach"
+	await test_attack_reach()
+	_group = "test_sprint"
+	test_sprint()
+	_group = "test_touch"
+	await test_touch()
 	_group = "test_animal_motion"
 	test_animal_motion()
 	_group = "test_hunt"
@@ -604,7 +616,7 @@ func test_real_models() -> void:
 	for animation: String in BoneValidator.required_animations("biped_shared"):
 		if animation != "breathing_add": # Made per model from its own rest pose.
 			check(clips != null and clips.has_animation(animation), "shared clip %s exists" % animation)
-	for id: String in ["raccoon", "barn_owl", "lynx", "wolverine", "painted_dog", "coyote"]:
+	for id: String in ["raccoon", "barn_owl", "lynx", "wolverine", "painted_dog", "coyote", "gila_monster"]:
 		var result := BoneValidator.validate_warrior(id)
 		check(result.ok, "%s model is a valid T-pose biped %s" % [id, result.errors])
 	var scene: PackedScene = load("res://characters/base_warrior.tscn")
@@ -623,11 +635,13 @@ func test_real_models() -> void:
 	var ground := 10.0
 	warrior.ground_height = func(_p: Vector3) -> float: return ground
 	warrior.snap_to_ground()
-	check(warrior.try_jump() and warrior.is_airborne(), "jump leaves the ground")
+	check(warrior.try_jump(), "a jump starts")
 	var peak := 0.0
 	for i in 120:
 		warrior._physics_process(1.0 / 60.0)
 		peak = maxf(peak, warrior.global_position.y - ground)
+		if i == 9:
+			check(warrior.is_airborne(), "the feet leave the ground after a short push-off")
 	var height: float = GameData.combat().movement.jump_height_m
 	check(absf(peak - height) < 0.15 and not warrior.is_airborne(), "jump peaks near %.1f m and lands (%.2f)" % [height, peak])
 	warrior.ground_height = func(p: Vector3) -> float: return ground + maxf(0.0, p.x - warrior.position.x) * 3.0
@@ -801,6 +815,251 @@ func test_warrior_motion() -> void:
 	warrior.queue_free()
 
 
+## Attack, dodge, swap, attack, pressed within a quarter of a second: all four happen, in order, and the
+## roll is really seen.
+func test_fast_actions() -> void:
+	var combat: CombatSystem = CombatSystem.new()
+	root.add_child(combat)
+	for id: String in ["raccoon", "coyote", "black_rhino"]:
+		var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+		warrior.warrior_id = id
+		warrior.combat = combat
+		root.add_child(warrior)
+		var tree := warrior.get_node("AnimationTree") as AnimationTree
+		tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		var playback: AnimationNodeStateMachinePlayback = tree.get(warrior.PLAYBACK)
+		var queue := ActionQueue.new()
+		var done := []
+		var start := func(action: String) -> void:
+			done.append(action)
+			match action:
+				"slot1": check(warrior.try_slot(1), "%s attacks" % id)
+				"dodge": check(warrior.try_dodge(), "%s dodges" % id)
+				"swap":
+					warrior.setup("lynx", 1, 1.0)
+					warrior.enter()
+		var presses := {0: "slot1", 5: "dodge", 10: "swap", 15: "slot1"}
+		var rolled := 0
+		for frame in 150:
+			if presses.has(frame):
+				queue.press(presses[frame])
+			queue.update(1.0 / 60.0, warrior.blocker, start)
+			warrior._physics_process(1.0 / 60.0)
+			tree.advance(1.0 / 60.0)
+			rolled += int(playback.get_current_node() == "dodge" and not tree.get("parameters/whole/active"))
+		check(done == ["slot1", "dodge", "swap", "slot1"], "%s: every press plays, in order %s" % [id, done])
+		check(rolled >= 20, "%s: the roll is seen for %d frames" % [id, rolled])
+		check(warrior.global_position.length() > 4.0, "%s rolls away (%.1f m)" % [id, warrior.global_position.length()])
+		warrior.queue_free()
+	# Two rolls in a row are two rolls.
+	var roller: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	root.add_child(roller)
+	roller.try_dodge()
+	for frame in 90:
+		if frame == 5:
+			check(not roller.try_dodge() and roller.blocker("dodge") == ActionQueue.WAIT, "a roll is not cut short")
+		if roller.blocker("dodge").is_empty() and frame < 40:
+			roller.try_dodge()
+		roller._physics_process(1.0 / 60.0)
+	check(roller.global_position.length() > 9.0, "two quick rolls cover two rolls' ground (%.1f m)" % roller.global_position.length())
+	roller.stamina = 0.0
+	check(roller.blocker("dodge") == "Out of stamina", "says why it cannot dodge")
+	roller.queue_free()
+	var mashed := ActionQueue.new()
+	for i in 10:
+		mashed.press("slot1")
+	check(mashed.size() == 1, "mashing a button does not pile up")
+	mashed.update(10.0, func(_action: String) -> String: return ActionQueue.WAIT, Callable())
+	check(mashed.size() == 0, "old presses are forgotten")
+	combat.queue_free()
+
+
+## Every squad member has its own stamina and cooldowns. They stay with it when it leaves the field and
+## go on recovering there.
+func test_own_condition() -> void:
+	const TICK := 1.0 / 60.0
+	var energy: Dictionary = GameData.energy().stamina
+	var movement: Dictionary = GameData.combat().movement
+	var full := float(energy.max)
+	var stomp_s := float(GameData.combat().stomp.cooldown_s)
+	var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	warrior.warrior_id = "coyote"
+	root.add_child(warrior)
+	check(warrior.stamina == full and warrior.try_slot(2), "a warrior starts with full stamina and ready skills")
+	warrior.stamina = 10.0
+	warrior.setup("lynx", 1, 1.0)
+	check(warrior.stamina == full and warrior.cooldown_left(2) == 0.0, "whoever comes in has its own stamina and skills")
+	warrior.stamina = 40.0
+	warrior.setup("coyote", 1, 1.0)
+	check(is_equal_approx(warrior.stamina, 10.0) and is_equal_approx(warrior.cooldown_left(2), stomp_s), "swapping back and forth refills nothing")
+	check(warrior.blocker("stomp").begins_with("Stomp is ready in"), "and the skill still says how long it takes")
+	warrior.setup("lynx", 1, 1.0)
+	check(is_equal_approx(warrior.stamina, 40.0), "for either of the two")
+	for frame in 60 * 2:
+		warrior._physics_process(TICK)
+	warrior.setup("coyote", 1, 1.0)
+	check(absf(warrior.stamina - 10.0 - 2.0 * float(energy.regen_per_s)) < 0.1 and absf(warrior.cooldown_left(2) - (stomp_s - 2.0)) < 0.01,
+			"a resting warrior recovers for as long as it is away (%.1f stamina, stomp in %.2f s)" % [warrior.stamina, warrior.cooldown_left(2)])
+	# The sprint button stays held through the swaps.
+	var top_speed := func(id: String) -> float:
+		warrior.setup(id, 1, 1.0)
+		var fastest := 0.0
+		for frame in 40:
+			warrior._physics_process(TICK)
+			fastest = maxf(fastest, warrior._ground_speed)
+		return fastest
+	warrior.stamina = 2.0
+	warrior.move_direction = Vector3.BACK
+	warrior.wants_sprint = true
+	check(absf(top_speed.call("lynx") - float(movement.sprint_speed)) < 0.05, "a rested warrior sprints on")
+	check(absf(top_speed.call("coyote") - float(movement.run_speed)) < 0.05 and warrior.is_winded(), "a tired one comes in running normally")
+	check(absf(top_speed.call("lynx") - float(movement.sprint_speed)) < 0.05 and not warrior.is_winded(), "without tiring the other")
+	warrior.wants_sprint = false
+	warrior.buff_speed(0.5, 5.0)
+	check(absf(top_speed.call("coyote") - float(movement.run_speed)) < 0.05, "being slowed stays with whoever was slowed")
+	warrior.stamina = 0.0
+	warrior.try_slot(2)
+	warrior.refresh_squad()
+	check(warrior.stamina == full and warrior.cooldown_left(2) == 0.0, "back at camp everyone is fresh")
+	warrior.setup("lynx", 1, 1.0)
+	check(warrior.stamina == full, "the others too")
+	warrior.queue_free()
+
+
+## Bites, claws, punches and wings land from where the warrior stands. Venom flies to its target, and the
+## horn charge and the leap carry the warrior there. The next button waits until that is over, and what
+## is still in the air keeps the strength of whoever sent it, also after a swap.
+func test_attack_reach() -> void:
+	var combat: CombatSystem = CombatSystem.new()
+	root.add_child(combat)
+	var hits := {}
+	combat.hit_landed.connect(func(target: Node, amount: float, _by: Node) -> void: hits[target] = amount)
+	var lanes: Array[Dictionary] = []
+	# Warrior, metres to its target, two buttons, metres it has moved when the second one starts.
+	for plan: Array in [["lynx", 1.7, "slot1", "dodge", 0.0], ["raccoon", 1.7, "slot1", "dodge", 0.0], ["coyote", 1.7, "slot1", "dodge", 0.0],
+			["barn_owl", 3.0, "slot1", "dodge", 0.0], ["gila_monster", 5.0, "slot1", "swap", 0.0], ["black_rhino", 3.5, "slot1", "dodge", 4.0],
+			["black_rhino", 3.5, "slot1", "swap", 4.0], ["lynx", 4.9, "skill", "swap", 3.9]]:
+		var start := Vector3(lanes.size() * 40.0, 0, 0)
+		var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+		warrior.warrior_id = plan[0]
+		warrior.combat = combat
+		root.add_child(warrior)
+		warrior.global_position = start
+		warrior.face(Vector3.BACK)
+		var body := Node3D.new()
+		root.add_child(body)
+		body.global_position = start + Vector3.BACK * float(plan[1])
+		var health: Node = Health.new()
+		health.body = body
+		body.add_child(health)
+		health.setup(4000.0, 5.0, 10.0, "pack", "wild")
+		var attack := CombatMath.attack_for(warrior.category, warrior.SLOTS[plan[2]])
+		var queue := ActionQueue.new()
+		queue.press(plan[2])
+		queue.press(plan[3])
+		lanes.append({"name": "%s %s, then %s" % [plan[0], plan[2], plan[3]], "warrior": warrior, "body": body, "health": health, "queue": queue, "start": start,
+				"reach": plan[4], "moved": [], "damage": CombatMath.final_damage(CombatMath.raw_damage(warrior.health.attack, warrior.category, "pack", CombatSystem.combo_multiplier(attack, 0)), 5.0)})
+	for frame in 80:
+		for lane in lanes:
+			lane.queue.update(1.0 / 60.0, lane.warrior.blocker, _start_in_lane.bind(lane))
+		await physics_frame
+	for lane in lanes:
+		var moved: float = lane.moved[1] if lane.moved.size() == 2 else INF
+		check(absf(moved - lane.reach) < (0.01 if lane.reach == 0.0 else 0.35), "%s: moved %.2f m, not %.1f m" % [lane.name, moved, lane.reach])
+		check(is_equal_approx(hits.get(lane.health, 0.0), lane.damage), "%s: hits for %.1f, not %.1f" % [lane.name, hits.get(lane.health, 0.0), lane.damage])
+		lane.warrior.queue_free()
+		lane.body.queue_free()
+	combat.queue_free()
+
+
+func _start_in_lane(action: String, lane: Dictionary) -> void:
+	var warrior: Node3D = lane.warrior
+	lane.moved.append(warrior.global_position.distance_to(lane.start))
+	match action:
+		"dodge":
+			warrior.try_dodge()
+		"swap":
+			warrior.setup("polar_bear", 1, 1.0)
+			warrior.enter()
+		_:
+			warrior.try_slot(warrior.SLOTS[action])
+
+
+func test_sprint() -> void:
+	const TICK := 1.0 / 60.0
+	var movement: Dictionary = GameData.combat().movement
+	var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	root.add_child(warrior)
+	warrior.move_direction = Vector3.BACK
+	warrior.wants_sprint = true
+	for frame in 60 * 2:
+		warrior._physics_process(TICK)
+	check(is_equal_approx(warrior._ground_speed, float(movement.sprint_speed)), "holding sprint sprints")
+	for frame in 60 * 8:
+		warrior._physics_process(TICK)
+	check(warrior.is_winded(), "sprinting uses up the stamina")
+	var fastest := 0.0
+	for frame in 60 * 10:
+		warrior._physics_process(TICK)
+		if frame > 10:
+			fastest = maxf(fastest, warrior._ground_speed)
+	check(absf(fastest - float(movement.run_speed)) < 0.05, "out of stamina it runs normally, even with sprint held (%.1f m/s)" % fastest)
+	check(warrior.stamina > 50.0, "and gets its breath back")
+	warrior.wants_sprint = false
+	warrior._physics_process(TICK)
+	warrior.wants_sprint = true
+	for frame in 60:
+		warrior._physics_process(TICK)
+	check(absf(warrior._ground_speed - float(movement.sprint_speed)) < 0.05, "pressing sprint again sprints again")
+	warrior.queue_free()
+
+
+## Fingers anywhere outside the stick's corner turn the view, and near misses still press a button.
+func test_touch() -> void:
+	var hud: Hud = Hud.new()
+	hud.size = Vector2(1440, 648)
+	root.add_child(hud)
+	var turned := [Vector2.ZERO]
+	var pressed := []
+	hud.look_dragged.connect(func(by: Vector2) -> void: turned[0] += by)
+	hud.action_pressed.connect(func(action: String) -> void: pressed.append(action))
+	var touch := func(finger: int, at: Vector2, down: bool) -> void:
+		var event := InputEventScreenTouch.new()
+		event.index = finger
+		event.position = at
+		event.pressed = down
+		hud._input(event)
+	var drag := func(finger: int, at: Vector2, by: Vector2) -> void:
+		var event := InputEventScreenDrag.new()
+		event.index = finger
+		event.position = at
+		event.relative = by
+		hud._input(event)
+	for at: Vector2 in [Vector2(720, 60), Vector2(300, 100), Vector2(500, 600), Vector2(720, 324), Vector2(1400, 250), Vector2(1000, 400)]:
+		turned[0] = Vector2.ZERO
+		touch.call(3, at, true)
+		drag.call(3, at + Vector2(30, 20), Vector2(30, 20))
+		touch.call(3, at, false)
+		check(turned[0] == Vector2(30, 20), "dragging from %s turns the view" % at)
+	touch.call(0, Vector2(130, 520), true)
+	drag.call(0, Vector2(130, 440), Vector2(0, -80))
+	check(hud.stick.is_equal_approx(Vector2.UP), "the stick walks")
+	turned[0] = Vector2.ZERO
+	touch.call(1, Vector2(900, 300), true)
+	drag.call(1, Vector2(950, 300), Vector2(50, 0))
+	touch.call(2, Vector2(200, 400), true)
+	drag.call(2, Vector2(210, 400), Vector2(10, 0))
+	check(turned[0] == Vector2(60, 0) and hud.stick.is_equal_approx(Vector2.UP), "looking works while walking, with any finger")
+	pressed.clear()
+	touch.call(4, hud._pad_center("slot1") + Vector2(-52, 10), true)
+	touch.call(5, hud._pad_center("dodge"), true)
+	check(pressed == ["slot1", "dodge"], "two thumbs press two buttons, near misses count %s" % [pressed])
+	hud.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(hud.stick == Vector2.ZERO and hud._look_fingers.is_empty(), "leaving the game lets go of everything")
+	hud.queue_free()
+	await process_frame
+
+
 func test_animal_motion() -> void:
 	var rules: Dictionary = GameData.world().wildlife
 	for id: String in rules.species:
@@ -908,8 +1167,164 @@ func test_hunt() -> void:
 	for actor: Dictionary in world._actors.duplicate():
 		actor.health.take_damage(1e6, player.health, "bite")
 	check(world._actors.is_empty() and world._spawner.encounters.is_empty() and profile.coins > coins, "beaten wolves pay out")
+
+	# The biggest animal, standing where it stops to bite, is in reach of an attack on the spot. The
+	# buttons go through the same queue as on the phone.
+	world._spawner._register({"type": "normal", "species": "wild_rhino", "position": player.global_position + Vector3(5, 0, 0), "members": {"m0": false}, "sizes": {"m0": 1.32}})
+	var rhino: Dictionary = world._actors[-1]
+	for frame in 60 * 4:
+		world._update_actors(TICK)
+		player.set_hp_ratio(1.0)
+	player.face(rhino.node.global_position - player.global_position)
+	world._combat._melee(player, CombatMath.attack_for("fang", 1))
+	check(rhino.health.ratio() < 1.0, "a bite reaches an animal without stepping forward")
+	var rhino_gap: Vector3 = rhino.node.global_position - player.global_position
+	check(Vector2(rhino_gap.x, rhino_gap.z).length() <= 1.8 + rhino.health.half_width(rhino_gap), "even the biggest rhino is in reach (%.1f m)" % rhino_gap.length())
+	world._spawner._remove(rhino.encounter_id, "test")
+	player.stamina = 100.0
+	player.snap_to_ground()
+	for action: String in ["slot1", "dodge", "jump"]:
+		world._on_action(action)
+	var seen := []
+	for frame in 120:
+		world._play_actions(TICK)
+		player._physics_process(TICK)
+		for state: String in (["slot1"] if player._move == "strike" or player._lockout > 0.0 else []) + (["dodge"] if player.is_rolling() else []) + (["jump"] if player.is_airborne() else []):
+			if state not in seen:
+				seen.append(state)
+	check(seen == ["slot1", "dodge", "jump"], "attack, dodge and jump pressed at once all play %s" % [seen])
+	_check_swaps(world, profile)
 	unload_current_scene()
 	SaveManager.current = {}
+
+
+## Health, stamina and skills belong to each warrior, all the way from the swap button to the screen.
+func _check_swaps(world: Node3D, profile: Dictionary) -> void:
+	const TICK := 1.0 / 60.0
+	var player: Node3D = world._player
+	var full := float(GameData.energy().stamina.max)
+	var flown := [false]
+	var press := func(actions: Array, frames: int) -> void:
+		for action: String in actions:
+			world._on_action(action)
+		for frame in frames:
+			world._play_actions(TICK)
+			player._physics_process(TICK)
+			flown[0] = flown[0] or player.is_airborne()
+		world._process(TICK)
+	ShardUnlock.grant_warrior(profile, "coyote")
+	profile.squad = ["raccoon", "coyote"]
+	press.call([], 120)
+	player.set_hp_ratio(0.4)
+	player.stamina = 20.0
+	press.call(["stomp", "swap"], 45)
+	check(player.warrior_id == "coyote" and player.hp_ratio() == 1.0 and player.stamina == full, "the coyote comes in with its own health and stamina")
+	check(world._hud._cooldowns.stomp == 0.0 and world._hud._stamina.value == 1.0, "the buttons and bars show the coyote's")
+	check(world._hud._portrait.texture.resource_path.ends_with("/coyote.png"), "the coyote's face is by the health bar")
+	press.call([], 30) # Until the next swap can start at once.
+	player.set_hp_ratio(0.7)
+	press.call(["swap"], 1)
+	# On the field or off it, the raccoon has been recovering ever since its stomp.
+	var since := (45 + 30 + 1) * TICK
+	var stomp := CombatMath.attack_for("claw", 2)
+	var stamina := 20.0 - CombatMath.attack_stamina("raccoon", stomp) + float(GameData.energy().stamina.regen_per_s) * since
+	check(player.warrior_id == "raccoon" and is_equal_approx(player.hp_ratio(), 0.4), "the raccoon comes back as hurt as it left (%.2f)" % player.hp_ratio())
+	check(absf(player.stamina - stamina) < 1.0, "and as tired, but for its rest (%.1f of %.1f)" % [player.stamina, stamina])
+	check(absf(player.cooldown_left(2) - (float(stomp.cooldown_s) - since)) < 0.05 and world._hud._cooldowns.stomp > 0.5, "and its stomp is not ready yet (%.2f s)" % player.cooldown_left(2))
+	press.call(["swap"], 30)
+	check(player.warrior_id == "coyote" and is_equal_approx(player.hp_ratio(), 0.7), "so does the coyote")
+	press.call([], 60)
+	flown[0] = false
+	press.call(["jump", "swap"], 90)
+	check(flown[0] and player.warrior_id == "raccoon" and not player.is_airborne(), "a jump is not lost when swap is pressed right after it")
+	_check_poison(world, profile, press)
+	_check_cards(world, profile, press)
+	player.stamina = 0.0
+	world._activate_warrior("")
+	check(player.stamina == full and player.cooldown_left(2) == 0.0 and is_equal_approx(player.hp_ratio(), 0.5), "a beaten squad starts fresh at camp")
+
+
+## Five cards, and a tap brings in exactly the warrior that was tapped.
+func _check_cards(world: Node3D, profile: Dictionary, press: Callable) -> void:
+	var player: Node3D = world._player
+	var hud: Hud = world._hud
+	var squad := ["raccoon", "coyote", "lynx", "wolverine", "barn_owl"]
+	for id: String in squad:
+		if not profile.owned_warriors.has(id):
+			ShardUnlock.grant_warrior(profile, id)
+		profile.owned_warriors[id].hp_ratio = 0.8
+	profile.squad = squad
+	player.set_hp_ratio(0.8)
+	press.call([], 60)
+	var cards: Control = hud._squad
+	check(cards._members.map(func(member: Dictionary) -> String: return member.id) == squad, "a card for each of the five")
+	for i in 5:
+		check(Rect2(Vector2.ZERO, hud.size).encloses(cards.card_rect(i)), "card %d is on the screen" % i)
+		for pad: String in Hud.PADS:
+			var center := hud._pad_center(pad)
+			check(center.distance_to(center.clamp(cards.card_rect(i).position, cards.card_rect(i).end)) > Hud.PAD_TOUCH_RADIUS, "card %d keeps clear of %s" % [i, pad])
+	var turned := [0.0]
+	hud.look_dragged.connect(func(by: Vector2) -> void: turned[0] += by.length())
+	var touch := func(index: int, slide: float, cancel := false) -> void:
+		var at: Vector2 = cards.card_rect(index).get_center()
+		hud._touch_down(7, at)
+		for step in 4 if slide > 0.0 else 0:
+			var drag := InputEventScreenDrag.new()
+			drag.index = 7
+			drag.position = hud.get_global_transform_with_canvas() * at
+			drag.relative = Vector2(slide / 4.0, 0)
+			hud._input(drag)
+		hud._touch_up(7, not cancel)
+		press.call([], 30)
+	for i: int in [4, 2, 0, 3]:
+		touch.call(i, 0.0)
+		check(player.warrior_id == squad[i] and cards._members[i].active, "tapping card %d brings in the %s" % [i, squad[i]])
+	touch.call(1, 5.0)
+	check(player.warrior_id == "coyote", "a thumb that trembles still taps")
+	touch.call(0, 200.0)
+	check(player.warrior_id == "coyote" and turned[0] > 0.0, "sliding over a card looks around instead")
+	touch.call(0, 0.0, true)
+	touch.call(1, 0.0)
+	check(player.warrior_id == "coyote", "a cancelled touch and the own card change nothing")
+	player.health.add_dot(1.0, 9, 9.0, null, "poison")
+	player.health.add_dot(1.0, 9, 9.0, null, "bleed")
+	player.stamina = 5.0
+	press.call([], 1)
+	check(cards._members[1].effects == ["poison", "bleed"] and cards._members[1].stamina < 0.1, "a card shows poison, bleeding and stamina")
+	touch.call(2, 0.0)
+	check(cards._members[1].effects == ["poison", "bleed"] and cards._members[1].stamina < 0.5 and cards._members[2].effects.is_empty(), "also while its warrior rests")
+	profile.owned_warriors.wolverine.hp_ratio = 0.0
+	touch.call(3, 0.0)
+	check(player.warrior_id == "lynx" and cards._members[3].hp == 0.0 and "knocked out" in hud._log.text, "a knocked out warrior stays out, and the game says why")
+	press.call(["swap:raccoon", "slot1", "swap:barn_owl"], 90)
+	check(player.warrior_id == "barn_owl", "taps wait their turn like every other button")
+
+
+## Swapping out is no cure for poison, and does not pass it on.
+func _check_poison(world: Node3D, profile: Dictionary, press: Callable) -> void:
+	var player: Node3D = world._player
+	var squad: Dictionary = profile.owned_warriors
+	press.call([], 60)
+	player.set_hp_ratio(1.0)
+	var share: float = 20.0 / player.max_hp
+	player.health.add_dot(20.0, 4, 4.0, null, "poison")
+	press.call(["swap"], 1)
+	var other: float = player.hp_ratio()
+	check(player.warrior_id == "coyote" and player.health.dots().is_empty(), "whoever comes in is not poisoned")
+	press.call([], 150)
+	check(is_equal_approx(squad.raccoon.hp_ratio, 1.0 - 2.0 * share) and player.hp_ratio() == other, "poison goes on hurting the raccoon off the field, and only the raccoon (%.3f)" % squad.raccoon.hp_ratio)
+	press.call(["swap"], 1)
+	check(player.warrior_id == "raccoon" and is_equal_approx(player.hp_ratio(), 1.0 - 2.0 * share) and player.health.dots().size() == 1, "the raccoon is still poisoned when it comes back")
+	for i in 5:
+		player.health._process(0.5)
+	check(is_equal_approx(player.hp_ratio(), 1.0 - 4.0 * share) and player.health.dots().is_empty(), "until the poison wears off, no tick lost or added")
+	press.call([], 30)
+	player.health.add_dot(20.0, 2, 1.0, null, "bleed")
+	player.hp = 10.0
+	press.call(["swap"], 60)
+	check(squad.raccoon.hp_ratio == 0.0 and player.warrior_id == "coyote", "bleeding can knock out a resting warrior")
+	press.call(["swap"], 30)
+	check(player.warrior_id == "coyote", "who then cannot be swapped in")
 
 
 ## Everyone stands still in reach of the player, looks at it, and leaves room for the others.
