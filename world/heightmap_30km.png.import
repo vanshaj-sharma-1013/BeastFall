@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bhul4ah3riu5t"
+path="res://.godot/imported/heightmap_30km.png-4e8530058d49d0721b0058890bd5fd93.image"
+
+[deps]
+
+source_file="res://world/heightmap_30km.png"
+dest_files=["res://.godot/imported/heightmap_30km.png-4e8530058d49d0721b0058890bd5fd93.image"]
+
+[params]
+

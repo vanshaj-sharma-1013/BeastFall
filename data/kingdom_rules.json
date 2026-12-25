@@ -5,160 +5,160 @@
 			"id": "jungle_1",
 			"region": "jungle",
 			"offset": [
-				-0.045,
-				-0.03
+				0.0,
+				0.0449
 			]
 		},
 		{
 			"id": "jungle_2",
 			"region": "jungle",
 			"offset": [
-				0.045,
-				-0.03
+				-0.002,
+				-0.0449
 			]
 		},
 		{
 			"id": "jungle_3",
 			"region": "jungle",
 			"offset": [
-				-0.045,
-				0.04
+				-0.04,
+				-0.0088
 			]
 		},
 		{
 			"id": "jungle_4",
 			"region": "jungle",
 			"offset": [
-				0.045,
-				0.04
+				-0.0273,
+				0.0254
 			]
 		},
 		{
 			"id": "mountains_1",
 			"region": "mountains",
 			"offset": [
-				-0.045,
-				-0.03
+				0.0,
+				-0.0449
 			]
 		},
 		{
 			"id": "mountains_2",
 			"region": "mountains",
 			"offset": [
-				0.045,
-				-0.03
+				-0.0449,
+				0.0
 			]
 		},
 		{
 			"id": "mountains_3",
 			"region": "mountains",
 			"offset": [
-				-0.045,
-				0.04
+				0.0449,
+				0.0
 			]
 		},
 		{
 			"id": "mountains_4",
 			"region": "mountains",
 			"offset": [
-				0.045,
-				0.04
+				0.0,
+				0.0449
 			]
 		},
 		{
 			"id": "snow_1",
 			"region": "snow",
 			"offset": [
-				-0.045,
-				-0.03
+				0.0,
+				-0.0449
 			]
 		},
 		{
 			"id": "snow_2",
 			"region": "snow",
 			"offset": [
-				0.045,
-				-0.03
+				0.0303,
+				0.0078
 			]
 		},
 		{
 			"id": "snow_3",
 			"region": "snow",
 			"offset": [
-				-0.045,
-				0.04
+				-0.0273,
+				-0.0645
 			]
 		},
 		{
 			"id": "snow_4",
 			"region": "snow",
 			"offset": [
-				0.045,
-				0.04
+				-0.0244,
+				0.0146
 			]
 		},
 		{
 			"id": "lava_ash_1",
 			"region": "lava_ash",
 			"offset": [
-				-0.045,
-				-0.03
+				0.0,
+				-0.0449
 			]
 		},
 		{
 			"id": "lava_ash_2",
 			"region": "lava_ash",
 			"offset": [
-				0.045,
-				-0.03
+				-0.0449,
+				0.0
 			]
 		},
 		{
 			"id": "lava_ash_3",
 			"region": "lava_ash",
 			"offset": [
-				-0.045,
-				0.04
+				0.0,
+				0.0449
 			]
 		},
 		{
 			"id": "lava_ash_4",
 			"region": "lava_ash",
 			"offset": [
-				0.045,
-				0.04
+				-0.0322,
+				0.0312
 			]
 		},
 		{
 			"id": "desert_1",
 			"region": "desert",
 			"offset": [
-				-0.045,
-				-0.03
+				0.0449,
+				0.0
 			]
 		},
 		{
 			"id": "desert_2",
 			"region": "desert",
 			"offset": [
-				0.045,
-				-0.03
+				0.0,
+				0.0449
 			]
 		},
 		{
 			"id": "desert_3",
 			"region": "desert",
 			"offset": [
-				-0.045,
-				0.04
+				-0.0303,
+				-0.0332
 			]
 		},
 		{
 			"id": "desert_4",
 			"region": "desert",
 			"offset": [
-				0.045,
-				0.04
+				0.0303,
+				-0.0332
 			]
 		}
 	],

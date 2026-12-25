@@ -1,0 +1,22 @@
+{
+	"_about": "Settings of the test phase. Set enabled to false to hide it. To go live, delete the whole testing folder.",
+	"enabled": true,
+	"save_dir": "user://saves_testing",
+	"profile": {
+		"display_name": "Tester",
+		"level": 60,
+		"warrior_level": 30,
+		"coins": 100000,
+		"meat": 100,
+		"potions": 50,
+		"first_warrior": "raccoon",
+		"first_region": "jungle"
+	},
+	"levels": [1, 10, 30, 60],
+	"speeds": [1, 3, 8],
+	"slow_motion": [1, 0.5, 0.25, 0.1],
+	"spawn_distance_m": 9,
+	"notes": {
+		"wolverine": "plain body until its .ply arrives"
+	}
+}

@@ -4,21 +4,37 @@
 		"pose": "t_pose",
 		"heads_tall": 7.5,
 		"height_m": 1.875,
-		"tail_bones_required": false
+		"tail_bones_required": false,
+		"clip_library": "res://characters/animations/humanoid_clips.res"
 	},
 	"animation_sets": {
 		"biped_shared": {
 			"locomotion": [
 				"idle_loop",
+				"walk_loop",
 				"run_loop",
 				"sprint_loop",
-				"dodge"
+				"dodge",
+				"jump",
+				"fall_loop",
+				"land"
 			],
 			"combat": [
-				"atk_light_1",
-				"atk_light_2",
-				"atk_light_3",
-				"atk_heavy",
+				"bite",
+				"strike",
+				"slash_1",
+				"slash_2",
+				"slash_3",
+				"spit",
+				"charge",
+				"gust",
+				"stomp",
+				"leap_strike",
+				"spin",
+				"throw",
+				"slam",
+				"volley",
+				"howl",
 				"hit_react",
 				"ko",
 				"swap_in"
@@ -39,6 +55,9 @@
 			"shards_required": 100,
 			"pack_species": "wild_lynx",
 			"glb_path": "res://characters/models/lynx.glb",
+			"clips": {
+				"ko": "ko_female"
+			},
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",

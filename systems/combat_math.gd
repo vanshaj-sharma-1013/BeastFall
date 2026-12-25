@@ -34,12 +34,31 @@ static func warrior_stats(warrior_id: String, level: int) -> Dictionary:
 	}
 
 
+## Damage before defense: attack x move multiplier x type advantage.
+static func raw_damage(attack: float, attacker_category: String, defender_category: String, multiplier := 1.0) -> float:
+	return attack * multiplier * category_modifier(attacker_category, defender_category)
+
+
+## final = max(minimum, raw - defense), where armour-piercing hits ignore part of the defense.
+static func final_damage(raw: float, defense: float, armor_pierce := 0.0) -> float:
+	return maxf(float(GameData.combat().damage.minimum), raw - maxf(0.0, defense) * (1.0 - clampf(armor_pierce, 0.0, 1.0)))
+
+
 static func damage(attack: float, attacker_category: String, defense: float,
 		defender_category: String, power := 1.0) -> float:
+	return final_damage(raw_damage(attack, attacker_category, defender_category, power), defense)
+
+
+## The attack in a slot: 1 the type attack, 2 the shared stomp, 3 the type skill.
+static func attack_for(category: String, slot: int) -> Dictionary:
 	var rules: Dictionary = GameData.combat()
-	var mitigation: float = rules.defense_scale / (rules.defense_scale + maxf(0.0, defense))
-	return maxf(rules.minimum_damage,
-			attack * power * mitigation * category_modifier(attacker_category, defender_category))
+	if slot == 2:
+		return rules.stomp
+	return rules.kits.get(category, {}).get("slot%d" % slot, {})
+
+
+static func attack_stamina(warrior_id: String, attack: Dictionary) -> float:
+	return float(attack.get("stamina", 0.0)) * GameData.rarity(GameData.warrior(warrior_id).rarity).drain_multiplier
 
 
 static func stamina_cost(warrior_id: String, action: String) -> float:

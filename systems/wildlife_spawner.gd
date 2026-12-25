@@ -59,11 +59,16 @@ func spawn_normal(biome: String, position: Vector3) -> Dictionary:
 			options.append(id)
 	if options.is_empty():
 		return {}
+	# A group of one species: a lone animal or a few together.
+	var members := {}
+	for i in GameData.roll(GameData.world().wildlife.normal.group_size, rng):
+		members["m%d" % i] = false
 	return _register({
 		"type": "normal",
 		"species": options[rng.randi_range(0, options.size() - 1)],
 		"position": position,
-		"members": {"m0": false},
+		"members": members,
+		"sizes": roll_sizes(members.keys()),
 	})
 
 
@@ -83,9 +88,26 @@ func spawn_pack(leader_id: String, position: Vector3) -> Dictionary:
 		"leader_defeated": false,
 		"position": position,
 		"members": members,
+		"sizes": roll_sizes(members.keys()),
 		"time_left": float(rules.lifetime_s),
 		"claimed": false,
 	})
+
+
+## A size factor for each animal. Each one gets its own share of the size range, so a group
+## always mixes small and big animals, and the exact sizes differ every time.
+func roll_sizes(ids: Array) -> Dictionary:
+	var rules: Dictionary = GameData.world().wildlife.size
+	var slots := range(ids.size())
+	for i in range(slots.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var keep: int = slots[i]
+		slots[i] = slots[j]
+		slots[j] = keep
+	var sizes := {}
+	for i in ids.size():
+		sizes[ids[i]] = lerpf(float(rules.min), float(rules.max), (slots[i] + 0.25 + 0.5 * rng.randf()) / ids.size())
+	return sizes
 
 
 ## Chooses a rarity by weight among those native to the biome, then a warrior of that rarity.
@@ -131,7 +153,8 @@ func report_defeat(profile: Dictionary, encounter_id: int, member_id: String) ->
 		rewards = ShardUnlock.claim_normal_reward(profile, rng)
 	if not rewards.is_empty():
 		rewards_granted.emit(encounter, rewards)
-	if encounter.type == "normal" or encounter.claimed:
+	var all_down: bool = encounter.members.values().all(func(down: bool) -> bool: return down)
+	if (encounter.type == "normal" and all_down) or encounter.get("claimed", false):
 		_remove(encounter_id, "cleared")
 	return rewards
 

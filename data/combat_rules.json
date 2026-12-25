@@ -107,35 +107,275 @@
 		"defense": 25
 	},
 	"stat_growth_per_level": 0.04,
-	"defense_scale": 100,
-	"minimum_damage": 1,
-	"moves": {
-		"atk_light_1": {
-			"power": 1.0,
-			"range_m": 2.8,
-			"lockout_s": 0.4
-		},
-		"atk_light_2": {
-			"power": 1.1,
-			"range_m": 2.8,
-			"lockout_s": 0.4
-		},
-		"atk_light_3": {
-			"power": 1.35,
-			"range_m": 3.0,
-			"lockout_s": 0.55
-		},
-		"atk_heavy": {
-			"power": 2.2,
-			"range_m": 3.4,
-			"lockout_s": 0.9
-		}
-	},
-	"combo_window_s": 0.9,
 	"movement": {
+		"walk_speed": 1.8,
+		"walk_below_stick": 0.55,
 		"run_speed": 6.0,
 		"sprint_speed": 10.0,
+		"acceleration": 42.0,
+		"braking": 55.0,
+		"turn_lean_deg": 11.0,
 		"dodge_speed": 16.0,
-		"dodge_duration_s": 0.35
+		"dodge_duration_s": 0.35,
+		"jump_height_m": 1.7,
+		"gravity": 24.0,
+		"max_climb_deg": 52.0,
+		"wade_depth_m": 0.95,
+		"wade_speed_scale": 0.62
+	},
+	"damage": {
+		"_formula": "final = max(minimum, attack * multiplier * type_advantage - defense * (1 - armor_pierce)); damage over time ignores defense",
+		"minimum": 1.0,
+		"hitstop_s": 0.05,
+		"flash_s": 0.1,
+		"marked_bonus_for_summons": 0.15,
+		"lock_on_cone_deg": 120
+	},
+	"stomp": {
+		"display_name": "Stomp",
+		"button": "Stomp",
+		"kind": "radial",
+		"animation": "stomp",
+		"move_scale": 0.25,
+		"multiplier": 1.1,
+		"range_m": 2.5,
+		"windup_s": 0.45,
+		"lockout_s": 0.9,
+		"cooldown_s": 3.0,
+		"stamina": 14,
+		"stagger_s": 0.8,
+		"knockback_m": 0.8
+	},
+	"kits": {
+		"fang": {
+			"slot1": {
+				"display_name": "Strangle Bite",
+				"button": "Bite",
+				"kind": "lunge",
+				"animation": "bite",
+				"multiplier": 1.2,
+				"range_m": 1.8,
+				"arc_deg": 70,
+				"windup_s": 0.22,
+				"lockout_s": 0.6,
+				"cooldown_s": 0.0,
+				"stamina": 8,
+				"dot": {
+					"type": "bleed",
+					"ticks": 2,
+					"duration_s": 2.0,
+					"multiplier_per_tick": 0.1
+				}
+			},
+			"slot3": {
+				"display_name": "Executioner's Bite",
+				"kind": "executioner",
+				"animation": "leap_strike",
+				"impact_s": 0.5,
+				"move_scale": 0.3,
+				"multiplier": 2.0,
+				"range_m": 4.5,
+				"windup_s": 0.35,
+				"lockout_s": 1.0,
+				"cooldown_s": 14.0,
+				"stamina": 20,
+				"execute_below_hp": 0.3,
+				"execute_bonus": 0.4,
+				"lifesteal": 0.15,
+				"leap_speed_mps": 14.0
+			}
+		},
+		"claw": {
+			"slot1": {
+				"display_name": "Rending Sweep",
+				"button": "Sweep",
+				"kind": "arc",
+				"animation": [
+					"slash_1",
+					"slash_2",
+					"slash_3"
+				],
+				"combo_multipliers": [
+					1.0,
+					1.0,
+					1.35
+				],
+				"multiplier": 1.0,
+				"range_m": 2.0,
+				"arc_deg": 110,
+				"windup_s": 0.14,
+				"lockout_s": 0.35,
+				"combo_window_s": 0.8,
+				"cooldown_s": 0.0,
+				"stamina": 6
+			},
+			"slot3": {
+				"display_name": "Feral Whirlwind",
+				"kind": "whirlwind",
+				"animation": "spin",
+				"multiplier": 0.45,
+				"range_m": 2.8,
+				"duration_s": 2.5,
+				"tick_s": 0.35,
+				"move_speed_scale": 0.65,
+				"windup_s": 0.0,
+				"lockout_s": 2.5,
+				"cooldown_s": 15.0,
+				"stamina": 20
+			}
+		},
+		"venom": {
+			"slot1": {
+				"display_name": "Venom Spit",
+				"button": "Spit",
+				"kind": "projectile",
+				"animation": "spit",
+				"multiplier": 0.75,
+				"range_m": 5.5,
+				"speed_mps": 16.0,
+				"radius_m": 0.45,
+				"windup_s": 0.22,
+				"lockout_s": 0.55,
+				"cooldown_s": 0.0,
+				"stamina": 7,
+				"dot": {
+					"type": "poison",
+					"ticks": 3,
+					"duration_s": 3.0,
+					"multiplier_per_tick": 0.15
+				}
+			},
+			"slot3": {
+				"display_name": "Piercing Spit",
+				"kind": "piercing_spit",
+				"animation": "throw",
+				"multiplier": 1.6,
+				"range_m": 7.0,
+				"speed_mps": 26.0,
+				"radius_m": 0.5,
+				"armor_pierce": 0.5,
+				"windup_s": 0.3,
+				"lockout_s": 0.8,
+				"cooldown_s": 16.0,
+				"stamina": 20,
+				"pool": {
+					"radius_m": 3.0,
+					"duration_s": 4.0,
+					"tick_s": 1.0,
+					"multiplier_per_tick": 0.12,
+					"slow": 0.2
+				}
+			}
+		},
+		"horn": {
+			"slot1": {
+				"display_name": "Horn Charge",
+				"button": "Charge",
+				"kind": "dash",
+				"animation": "charge",
+				"multiplier": 1.25,
+				"range_m": 4.0,
+				"width_m": 1.2,
+				"speed_mps": 14.0,
+				"knockback_m": 3.0,
+				"stagger_s": 0.4,
+				"guard_break": true,
+				"windup_s": 0.12,
+				"lockout_s": 0.75,
+				"cooldown_s": 0.0,
+				"stamina": 12
+			},
+			"slot3": {
+				"display_name": "Tectonic Fissure",
+				"kind": "fissure",
+				"animation": "slam",
+				"move_scale": 0.2,
+				"multiplier": 1.8,
+				"range_m": 6.5,
+				"width_m": 1.4,
+				"spike_speed_mps": 18.0,
+				"stagger_s": 0.6,
+				"windup_s": 0.45,
+				"lockout_s": 1.1,
+				"cooldown_s": 16.0,
+				"stamina": 22
+			}
+		},
+		"wing": {
+			"slot1": {
+				"display_name": "Razor Flap",
+				"button": "Flap",
+				"kind": "cone",
+				"animation": "gust",
+				"multiplier": 0.85,
+				"range_m": 3.5,
+				"arc_deg": 70,
+				"knockback_m": 1.2,
+				"windup_s": 0.18,
+				"lockout_s": 0.5,
+				"cooldown_s": 0.0,
+				"stamina": 7
+			},
+			"slot3": {
+				"display_name": "Homing Feathers",
+				"kind": "homing",
+				"animation": "volley",
+				"multiplier": 0.45,
+				"range_m": 8.0,
+				"count": 5,
+				"speed_mps": 13.0,
+				"turn_rate": 7.0,
+				"windup_s": 0.3,
+				"lockout_s": 0.9,
+				"cooldown_s": 14.0,
+				"stamina": 18
+			}
+		},
+		"pack": {
+			"slot1": {
+				"display_name": "Alpha Strike",
+				"button": "Strike",
+				"kind": "lunge",
+				"animation": "strike",
+				"multiplier": 0.9,
+				"range_m": 1.8,
+				"arc_deg": 70,
+				"windup_s": 0.18,
+				"lockout_s": 0.45,
+				"cooldown_s": 0.0,
+				"stamina": 6,
+				"status": {
+					"name": "marked",
+					"duration_s": 4.0
+				}
+			},
+			"slot3": {
+				"display_name": "Call the Pack",
+				"kind": "summon",
+				"animation": "howl",
+				"windup_s": 0.3,
+				"lockout_s": 0.8,
+				"cooldown_s": 18.0,
+				"stamina": 25,
+				"summons_by_level": [
+					[
+						1,
+						1
+					],
+					[
+						5,
+						2
+					],
+					[
+						10,
+						3
+					]
+				],
+				"max_summons": 3,
+				"hp_ratio": 0.4,
+				"attack_ratio": 0.35,
+				"duration_s": 12.0
+			}
+		}
 	}
 }

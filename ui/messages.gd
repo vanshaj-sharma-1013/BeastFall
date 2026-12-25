@@ -52,6 +52,20 @@ static func describe(result: Dictionary) -> String:
 	return TEXT.get(code, code.capitalize())
 
 
+## Room to leave on the left and right for a phone's camera notch, in screen units. The same on both
+## sides, so nothing jumps when the phone is turned around.
+static func notch_inset(viewport: Viewport) -> float:
+	if not OS.has_feature("mobile"):
+		return 0.0
+	return notch_width(DisplayServer.window_get_size(), DisplayServer.get_display_safe_area(), viewport.get_visible_rect().size.x)
+
+
+static func notch_width(window: Vector2i, safe: Rect2i, shown_width: float) -> float:
+	if window.x <= 0 or safe.size.x <= 0:
+		return 0.0
+	return maxi(0, maxi(safe.position.x, window.x - safe.end.x)) * shown_width / window.x
+
+
 static func clear(container: Node) -> void:
 	for child in container.get_children():
 		container.remove_child(child)

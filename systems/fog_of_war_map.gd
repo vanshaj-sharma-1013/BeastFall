@@ -51,6 +51,9 @@ func _ready() -> void:
 func show_profile(profile: Dictionary, sampler: ChunkStreamer.Sampler, player_uv := Vector2(-1.0, -1.0)) -> void:
 	if _material.get_shader_parameter("region_map") == null:
 		_material.set_shader_parameter("region_map", _bake_region_map(sampler))
+		if ResourceLoader.exists(ChunkStreamer.GROUND_COLOR_PATH):
+			_material.set_shader_parameter("painted", load(ChunkStreamer.GROUND_COLOR_PATH))
+			_material.set_shader_parameter("has_painted", 1.0)
 	var colors := PackedVector3Array()
 	var unlocked := PackedFloat32Array()
 	for region: String in GameData.world().region_order:

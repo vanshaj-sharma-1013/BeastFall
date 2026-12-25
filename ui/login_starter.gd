@@ -5,6 +5,8 @@ const GameData := preload("res://systems/game_data.gd")
 const Onboarding := preload("res://systems/auth_onboarding.gd")
 const Messages := preload("res://ui/messages.gd")
 const WORLD_SCENE := "res://world/exploration.tscn"
+## The test phase adds its own button here. Without the "testing" folder this does nothing.
+const TEST_PHASE := "res://testing/test_phase.gd"
 
 var _onboarding := Onboarding.new()
 
@@ -25,6 +27,8 @@ func _ready() -> void:
 	_name_edit.text_submitted.connect(_on_name_submitted)
 	_onboarding.step_changed.connect(_show_step)
 	_show_step(Onboarding.Step.LOGIN)
+	if ResourceLoader.exists(TEST_PHASE):
+		load(TEST_PHASE).add_to(self)
 
 
 func _on_login() -> void:

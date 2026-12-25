@@ -1,25 +1,31 @@
 extends Node3D
-## Streams island terrain in chunks around a target. Meshes and prop transforms are built on
+## Streams the island's ground in chunks around a target. Meshes and plant positions are built on
 ## worker threads and handed to the scene one per frame.
 ##
 ## There is no terrain collision: characters stand on ground_height(), which matches the
-## nearest LOD's triangles exactly and costs far less than physics on a phone.
+## nearest detail level's triangles exactly and costs far less than physics on a phone.
 
 signal chunk_loaded(coord: Vector2i)
 signal chunk_unloaded(coord: Vector2i)
+## Plants for a chunk, for the vegetation node to draw. Empty when the chunk goes away.
+signal plants_changed(coord: Vector2i, cells: Array)
 
 const GameData := preload("res://systems/game_data.gd")
+const PlantScatter := preload("res://world/plant_scatter.gd")
 const TERRAIN_SHADER := preload("res://world/biome_terrain.gdshader")
 const HEIGHTMAP_PATH := "res://world/heightmap_30km.png"
 const BIOME_MASK_PATH := "res://world/biome_mask_30km.png"
+const WEIGHTS_PATH := "res://world/ground_weights_30km.png"
+const PLANTS_PATH := "res://world/plants_30km.png"
+const GROUND_COLOR_PATH := "res://world/ground_color_30km.png"
 
 ## Edge length of the island. 6 km keeps development fast; set to 30 for the full world.
 @export_range(1.0, 30.0, 0.5) var world_size_km := 6.0
 @export var target: Node3D
 
 
-## Answers height and biome questions for any point. Read-only after creation, so worker
-## threads can share it. Uses the PNG maps when present and noise otherwise.
+## Answers height, biome and planting questions for any point. Read-only after creation, so
+## worker threads can share it. Uses the PNG maps when present and noise otherwise.
 class Sampler:
 	extends RefCounted
 
@@ -33,9 +39,14 @@ class Sampler:
 	var _base: Array[float] = []
 	var _relief: Array[float] = []
 	var _mask_colors: Array[Color] = []
+	var _mask_lookup: Dictionary = {}
 	var _noise := FastNoiseLite.new()
-	var _heightmap: Image
+	var _heights := PackedByteArray() # 16-bit little-endian, row by row.
+	var _height_side := 0
+	var _height_scale := 0.0
 	var _mask: Image
+	var _weights: Image
+	var _plants: Image
 
 	func _init(size_km: float) -> void:
 		var world := GameData.world()
@@ -50,27 +61,40 @@ class Sampler:
 			_centers.append(Vector2(region.center[0], region.center[1]))
 			_base.append(region.base_height)
 			_relief.append(region.relief)
-			_mask_colors.append(Color(region.mask_color as String))
+			var mask_color := Color(region.mask_color as String)
+			_mask_lookup[mask_color.to_rgba32()] = _mask_colors.size()
+			_mask_colors.append(mask_color)
 		_noise.seed = 7331
 		_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		_noise.frequency = 9.0
 		_noise.fractal_octaves = 4
-		_heightmap = _load_image(HEIGHTMAP_PATH)
 		_mask = _load_image(BIOME_MASK_PATH)
+		_weights = _load_image(WEIGHTS_PATH)
+		_plants = _load_image(PLANTS_PATH)
+		var heightmap := _load_image(HEIGHTMAP_PATH)
+		if heightmap != null:
+			# Red is the low byte and green the high byte. An ordinary grey picture works too.
+			heightmap.convert(Image.FORMAT_RG8)
+			_heights = heightmap.get_data()
+			_height_side = heightmap.get_width()
+			_height_scale = max_height / 65535.0
 
 	func to_uv(x: float, z: float) -> Vector2:
 		return Vector2(x / size_m + 0.5, z / size_m + 0.5)
 
 	func region_center(id: String) -> Vector3:
-		var c := _centers[biomes.find(id)]
-		var x := (c.x - 0.5) * size_m
-		var z := (c.y - 0.5) * size_m
+		return at_uv(_centers[biomes.find(id)])
+
+	func at_uv(uv: Vector2) -> Vector3:
+		var x := (uv.x - 0.5) * size_m
+		var z := (uv.y - 0.5) * size_m
 		return Vector3(x, ground_height(x, z), z)
 
 	func biome_index(uv: Vector2) -> int:
 		if _mask != null:
-			var pixel := _mask.get_pixel(_pixel(uv.x, _mask.get_width()), _pixel(uv.y, _mask.get_height()))
-			return _closest_mask_color(pixel)
+			var pixel := _pixel(_mask, uv)
+			var known: int = _mask_lookup.get(pixel.to_rgba32(), -1)
+			return known if known != -1 else _closest_mask_color(pixel)
 		var p := _warp(uv)
 		var best := 0
 		for i in range(1, _centers.size()):
@@ -83,24 +107,20 @@ class Sampler:
 
 	## Terrain height before it is snapped to the mesh grid.
 	func raw_height(x: float, z: float) -> float:
-		var uv := to_uv(x, z)
-		if _heightmap != null:
-			return _sample_heightmap(uv) * max_height
-		var p := _warp(uv)
-		var base := 0.0
-		var relief := 0.0
-		var total := 0.0
-		for i in _centers.size():
-			# Steep inverse-distance weights blend regions only near their borders.
-			var weight := 1.0 / (pow(p.distance_squared_to(_centers[i]), 3.0) + 1e-7)
-			base += _base[i] * weight
-			relief += _relief[i] * weight
-			total += weight
-		var noise := _noise.get_noise_2d(uv.x, uv.y) * 0.5 + 0.5
-		var coast := 1.0 - smoothstep(0.36, 0.49, uv.distance_to(Vector2(0.5, 0.5)))
-		return (base + relief * noise * noise) / total * coast * max_height
+		if _height_side == 0:
+			return _made_up_height(to_uv(x, z))
+		var last := _height_side - 1.001
+		var px := clampf((x / size_m + 0.5) * _height_side - 0.5, 0.0, last)
+		var py := clampf((z / size_m + 0.5) * _height_side - 0.5, 0.0, last)
+		var x0 := int(px)
+		var y0 := int(py)
+		var at := (y0 * _height_side + x0) * 2
+		var below := at + _height_side * 2
+		var top := lerpf(_heights.decode_u16(at), _heights.decode_u16(at + 2), px - x0)
+		var bottom := lerpf(_heights.decode_u16(below), _heights.decode_u16(below + 2), px - x0)
+		return lerpf(top, bottom, py - y0) * _height_scale
 
-	## Height of the rendered surface at a point (nearest LOD).
+	## Height of the rendered surface at a point (nearest detail level).
 	func ground_height(x: float, z: float) -> float:
 		var gx := floorf(x / cell_m)
 		var gz := floorf(z / cell_m)
@@ -117,20 +137,42 @@ class Sampler:
 	func is_land(x: float, z: float) -> bool:
 		return ground_height(x, z) > sea_y
 
+	## Surface mix: r grass, g sand, b snow, a dirt. Lava is the only surface with no weight at all.
+	func weights_at(x: float, z: float) -> Color:
+		var uv := to_uv(x, z)
+		if _weights != null:
+			return _pixel(_weights, uv)
+		return [Color(1, 0, 0, 0), Color(0.2, 0, 0, 0.8), Color(0, 0, 1, 0), Color(0, 0, 0, 1), Color(0, 1, 0, 0)][biome_index(uv)]
+
+	func is_lava(x: float, z: float) -> bool:
+		var w := weights_at(x, z)
+		return w.r + w.g + w.b + w.a < 0.1
+
+	## How densely things grow: r trees, g grass, b rocks, a bushes.
+	func plants_at(x: float, z: float) -> Color:
+		var uv := to_uv(x, z)
+		if _plants != null:
+			return _pixel(_plants, uv)
+		return Color(0.25, 0.5, 0.2, 0.3) if raw_height(x, z) > sea_y + 1.0 else Color(0, 0, 0, 0)
+
+	func _made_up_height(uv: Vector2) -> float:
+		var p := _warp(uv)
+		var base := 0.0
+		var relief := 0.0
+		var total := 0.0
+		for i in _centers.size():
+			# Steep inverse-distance weights blend regions only near their borders.
+			var weight := 1.0 / (pow(p.distance_squared_to(_centers[i]), 3.0) + 1e-7)
+			base += _base[i] * weight
+			relief += _relief[i] * weight
+			total += weight
+		var noise := _noise.get_noise_2d(uv.x, uv.y) * 0.5 + 0.5
+		var coast := 1.0 - smoothstep(0.36, 0.49, uv.distance_to(Vector2(0.5, 0.5)))
+		return (base + relief * noise * noise) / total * coast * max_height
+
 	func _warp(uv: Vector2) -> Vector2:
 		# Wobble the borders so regions do not meet in straight lines.
 		return uv + Vector2(_noise.get_noise_2d(uv.x + 40.0, uv.y), _noise.get_noise_2d(uv.x, uv.y + 40.0)) * 0.05
-
-	func _sample_heightmap(uv: Vector2) -> float:
-		var px := clampf(uv.x, 0.0, 1.0) * (_heightmap.get_width() - 1)
-		var py := clampf(uv.y, 0.0, 1.0) * (_heightmap.get_height() - 1)
-		var x0 := int(px)
-		var y0 := int(py)
-		var x1 := mini(x0 + 1, _heightmap.get_width() - 1)
-		var y1 := mini(y0 + 1, _heightmap.get_height() - 1)
-		var top := lerpf(_heightmap.get_pixel(x0, y0).r, _heightmap.get_pixel(x1, y0).r, px - x0)
-		var bottom := lerpf(_heightmap.get_pixel(x0, y1).r, _heightmap.get_pixel(x1, y1).r, px - x0)
-		return lerpf(top, bottom, py - y0)
 
 	func _closest_mask_color(pixel: Color) -> int:
 		var best := 0
@@ -143,34 +185,39 @@ class Sampler:
 				best_distance = distance
 		return best
 
-	static func _pixel(t: float, size: int) -> int:
-		return clampi(int(t * size), 0, size - 1)
+	static func _pixel(image: Image, uv: Vector2) -> Color:
+		return image.get_pixel(clampi(int(uv.x * image.get_width()), 0, image.get_width() - 1),
+				clampi(int(uv.y * image.get_height()), 0, image.get_height() - 1))
 
+	## The maps are imported as plain images. A texture works too, in case the import was changed.
 	static func _load_image(path: String) -> Image:
 		if not ResourceLoader.exists(path):
 			return null
-		var texture := load(path) as Texture2D
-		var image := texture.get_image() if texture != null else null
-		if image != null and image.is_compressed():
+		var resource := load(path)
+		if resource is Texture2D:
+			resource = (resource as Texture2D).get_image()
+		var image := resource as Image
+		if image == null:
+			return null
+		image = image.duplicate() as Image
+		if image.is_compressed():
 			image.decompress()
 		return image
 
 
 var sampler: Sampler
+var material: ShaderMaterial
 
 var _chunk_size: float
 var _radii: Array
 var _subdivisions: Array
-var _prop_radius: int
 var _skirt: float
 var _max_parallel: int
-var _material: ShaderMaterial
-var _prop_meshes: Dictionary = {}
-var _biome_colors: Array[Color] = []
-var _chunks: Dictionary = {} # Vector2i -> {"node", "lod", "props"}
+var _chunks: Dictionary = {} # Vector2i -> {"node", "lod"}
 var _tasks: Dictionary = {} # Vector2i -> worker task id
 var _results: Array[Dictionary] = []
 var _mutex := Mutex.new()
+var _indices: Array[PackedInt32Array] = []
 
 
 func _ready() -> void:
@@ -178,19 +225,12 @@ func _ready() -> void:
 	_chunk_size = rules.chunk_size_m
 	_radii = rules.lod_radii_chunks
 	_subdivisions = rules.lod_subdivisions
-	_prop_radius = int(rules.prop_radius_chunks)
 	_skirt = rules.skirt_depth_m
 	_max_parallel = int(rules.max_parallel_builds)
+	for cells: float in _subdivisions:
+		_indices.append(_grid_indices(int(cells)))
 	sampler = Sampler.new(world_size_km)
-	for id: String in sampler.biomes:
-		var region: Dictionary = GameData.world().regions[id]
-		_biome_colors.append(Color(region.color as String))
-		for prop: Dictionary in region.props:
-			_prop_meshes[_prop_key(prop)] = _make_prop_mesh(prop)
-	_material = ShaderMaterial.new()
-	_material.shader = TERRAIN_SHADER
-	_material.set_shader_parameter("sea_y", sampler.sea_y)
-	_material.set_shader_parameter("lava_glow", 0.9)
+	material = make_ground_material()
 
 
 func _exit_tree() -> void:
@@ -206,6 +246,39 @@ func _process(_delta: float) -> void:
 	var center := chunk_coord(target.global_position)
 	_unload_far(center)
 	_request_missing(center)
+
+
+## Changes how far each detail level reaches, in chunks (graphics settings).
+func set_reach(radii: Array) -> void:
+	_radii = radii
+
+
+func reach_m() -> float:
+	return int(_radii[-1]) * _chunk_size
+
+
+func make_ground_material() -> ShaderMaterial:
+	var result := ShaderMaterial.new()
+	result.shader = TERRAIN_SHADER
+	result.set_shader_parameter("ground_color", ground_texture())
+	result.set_shader_parameter("detail", preload("res://world/art/ground_detail.png"))
+	result.set_shader_parameter("rock", preload("res://world/art/rock.png"))
+	result.set_shader_parameter("lava", preload("res://world/art/lava.png"))
+	result.set_shader_parameter("world_size", sampler.size_m)
+	result.set_shader_parameter("sea_y", sampler.sea_y)
+	return result
+
+
+## The painted ground, or flat region colours when the map picture is missing.
+func ground_texture() -> Texture2D:
+	if ResourceLoader.exists(GROUND_COLOR_PATH):
+		return load(GROUND_COLOR_PATH)
+	var image := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		for x in 256:
+			var color := Color(GameData.world().regions[sampler.biomes[sampler.biome_index(Vector2(x, y) / 256.0)]].color as String)
+			image.set_pixel(x, y, Color(color, 0.0))
+	return ImageTexture.create_from_image(image)
 
 
 func chunk_coord(pos: Vector3) -> Vector2i:
@@ -224,7 +297,18 @@ func is_idle() -> bool:
 	return _tasks.is_empty()
 
 
-## LOD index for a chunk at this distance, or -1 when it is out of view.
+## True once the ground right around a point is on screen in full detail.
+func is_ready_at(pos: Vector3) -> bool:
+	var center := chunk_coord(pos)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord := center + Vector2i(dx, dz)
+			if _in_world(coord) and _chunks.get(coord, {}).get("lod", -1) != 0:
+				return false
+	return true
+
+
+## Detail level for a chunk at this distance, or -1 when it is out of view.
 func _lod_for(ring: int) -> int:
 	for i in _radii.size():
 		if ring <= int(_radii[i]):
@@ -249,11 +333,8 @@ func _request_missing(center: Vector2i) -> void:
 				if _tasks.has(coord) or not _in_world(coord):
 					continue
 				var lod := _lod_for(ring)
-				var props := ring <= _prop_radius
-				var chunk: Dictionary = _chunks.get(coord, {})
-				if not chunk.is_empty() and chunk.lod == lod and chunk.props == props:
-					continue
-				_tasks[coord] = WorkerThreadPool.add_task(_build.bind(coord, lod, props), false, "Terrain chunk")
+				if _chunks.get(coord, {}).get("lod", -1) != lod:
+					_tasks[coord] = WorkerThreadPool.add_task(_build.bind(coord, lod), false, "Terrain chunk")
 
 
 func _in_world(coord: Vector2i) -> bool:
@@ -268,6 +349,7 @@ func _unload_far(center: Vector2i) -> void:
 		if _ring(coord, center) > int(_radii[-1]) + 1:
 			_chunks[coord].node.queue_free()
 			_chunks.erase(coord)
+			plants_changed.emit(coord, [])
 			chunk_unloaded.emit(coord)
 
 
@@ -284,36 +366,35 @@ func _apply_one_result() -> void:
 		return # The player left before the chunk was ready.
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, result.arrays)
-	mesh.surface_set_material(0, _material)
+	mesh.surface_set_material(0, material)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = Vector3(coord.x * _chunk_size, 0.0, coord.y * _chunk_size)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for key: String in result.props:
-		node.add_child(_make_prop_instance(key, result.props[key]))
 	if _chunks.has(coord):
 		_chunks[coord].node.queue_free()
 	add_child(node)
-	_chunks[coord] = {"node": node, "lod": result.lod, "props": result.with_props}
+	_chunks[coord] = {"node": node, "lod": result.lod}
+	plants_changed.emit(coord, result.plants)
 	chunk_loaded.emit(coord)
 
 
 # --- Worker thread ------------------------------------------------------------
 
-func _build(coord: Vector2i, lod: int, with_props: bool) -> void:
+func _build(coord: Vector2i, lod: int) -> void:
 	var result := {
 		"coord": coord,
 		"lod": lod,
-		"with_props": with_props,
-		"arrays": _build_arrays(coord, int(_subdivisions[lod])),
-		"props": _scatter(coord) if with_props else {},
+		"arrays": _build_arrays(coord, lod),
+		"plants": PlantScatter.scatter(sampler, coord, _chunk_size, lod == 0),
 	}
 	_mutex.lock()
 	_results.append(result)
 	_mutex.unlock()
 
 
-func _build_arrays(coord: Vector2i, cells: int) -> Array:
+func _build_arrays(coord: Vector2i, lod: int) -> Array:
+	var cells := int(_subdivisions[lod])
 	var step := _chunk_size / cells
 	var origin := Vector2(coord) * _chunk_size
 	var side := cells + 1
@@ -328,115 +409,47 @@ func _build_arrays(coord: Vector2i, cells: int) -> Array:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var lava := sampler.biomes.find("lava_ash")
 	for z in side:
 		for x in side:
 			var i := (z + 1) * padded + x + 1
 			vertices.append(Vector3(x * step, heights[i], z * step))
 			normals.append(Vector3(heights[i - 1] - heights[i + 1], 2.0 * step, heights[i - padded] - heights[i + padded]).normalized())
-			var biome := sampler.biome_index(sampler.to_uv(origin.x + x * step, origin.y + z * step))
-			var color := _biome_colors[biome]
-			color.a = 1.0 if biome == lava else 0.0 # Alpha marks where lava may glow.
-			colors.append(color)
-	for z in cells:
-		for x in cells:
-			var a := z * side + x
-			indices.append_array([a, a + 1, a + side, a + 1, a + side + 1, a + side])
-
-	# Skirts hide cracks between neighbouring LODs. Both windings: they are seen from either side.
+			colors.append(sampler.weights_at(origin.x + x * step, origin.y + z * step))
+	# Skirts hide cracks between neighbouring detail levels.
 	for edge in 4:
-		var previous_top := -1
-		var previous_low := -1
 		for k in side:
-			var top: int = [k, cells * side + k, k * side, k * side + cells][edge]
-			var low := vertices.size()
+			var top := _edge_index(edge, k, cells)
 			vertices.append(vertices[top] + Vector3.DOWN * _skirt)
 			normals.append(normals[top])
 			colors.append(colors[top])
-			if k > 0:
-				indices.append_array([previous_top, top, low, previous_top, low, previous_low])
-				indices.append_array([previous_top, low, top, previous_top, previous_low, low])
-			previous_top = top
-			previous_low = low
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = _indices[lod]
 	return arrays
 
 
-## Deterministic prop placement: the same chunk always grows the same trees.
-func _scatter(coord: Vector2i) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(coord)
-	var origin := Vector2(coord) * _chunk_size
-	var biome := sampler.biome_at(origin.x + _chunk_size * 0.5, origin.y + _chunk_size * 0.5)
-	var placed := {}
-	for prop: Dictionary in GameData.world().regions[biome].props:
-		var transforms: Array[Transform3D] = []
-		for i in int(prop.per_chunk):
-			var local := Vector2(rng.randf(), rng.randf()) * _chunk_size
-			var angle := rng.randf() * TAU
-			var size := rng.randf_range(0.7, 1.3)
-			var ground := sampler.ground_height(origin.x + local.x, origin.y + local.y)
-			if ground < sampler.sea_y + 0.5:
-				continue
-			var basis_ := Basis(Vector3.UP, angle).scaled(Vector3.ONE * size)
-			transforms.append(Transform3D(basis_, Vector3(local.x, ground, local.y)))
-		if not transforms.is_empty():
-			placed[_prop_key(prop)] = transforms
-	return placed
+static func _edge_index(edge: int, k: int, cells: int) -> int:
+	return [k, cells * (cells + 1) + k, k * (cells + 1), k * (cells + 1) + cells][edge]
 
 
-# --- Props --------------------------------------------------------------------
-
-static func _prop_key(prop: Dictionary) -> String:
-	return "%s|%s|%s|%s" % [prop.shape, prop.color, prop.height_m, prop.radius_m]
-
-
-static func _make_prop_mesh(prop: Dictionary) -> Mesh:
-	var height: float = prop.height_m
-	var radius: float = prop.radius_m
-	var surface := SurfaceTool.new()
-	var shape: PrimitiveMesh
-	var lift := height * 0.5
-	if prop.shape == "rock":
-		var rock := SphereMesh.new()
-		rock.radius = radius
-		rock.height = height
-		rock.radial_segments = 6
-		rock.rings = 2
-		shape = rock
-		lift = height * 0.25
-	else:
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = 0.0 if prop.shape == "cone" else radius * 0.8
-		cylinder.bottom_radius = radius
-		cylinder.height = height
-		cylinder.radial_segments = 6
-		cylinder.rings = 0
-		shape = cylinder
-	surface.append_from(shape, 0, Transform3D(Basis.IDENTITY, Vector3.UP * lift))
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(prop.color as String)
-	material.roughness = 1.0
-	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	surface.set_material(material)
-	return surface.commit()
-
-
-func _make_prop_instance(key: String, transforms: Array[Transform3D]) -> MultiMeshInstance3D:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = _prop_meshes[key]
-	multimesh.instance_count = transforms.size()
-	for i in transforms.size():
-		multimesh.set_instance_transform(i, transforms[i])
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = multimesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return instance
+## Triangles for one chunk. Every chunk of a detail level shares the same list.
+static func _grid_indices(cells: int) -> PackedInt32Array:
+	var indices := PackedInt32Array()
+	var side := cells + 1
+	for z in cells:
+		for x in cells:
+			var a := z * side + x
+			indices.append_array([a, a + 1, a + side, a + 1, a + side + 1, a + side])
+	for edge in 4:
+		for k in range(1, side):
+			var top := _edge_index(edge, k, cells)
+			var before := _edge_index(edge, k - 1, cells)
+			var low := side * side + edge * side + k
+			# Both windings: a skirt can be seen from either side.
+			indices.append_array([before, top, low, before, low, low - 1])
+			indices.append_array([before, low, top, before, low - 1, low])
+	return indices

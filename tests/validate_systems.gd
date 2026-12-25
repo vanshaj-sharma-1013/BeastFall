@@ -17,9 +17,17 @@ const KingdomBase := preload("res://systems/kingdom_base.gd")
 const RaidManager := preload("res://systems/raid_manager.gd")
 const ChunkStreamer := preload("res://world/chunk_streamer.gd")
 const BoneValidator := preload("res://characters/bone_validator.gd")
+const PlantScatter := preload("res://world/plant_scatter.gd")
+const GraphicsSettings := preload("res://systems/graphics_settings.gd")
+const Health := preload("res://systems/health.gd")
+const CombatSystem := preload("res://world/combat_system.gd")
+const WildAnimal := preload("res://characters/wild_animal.gd")
+const Messages := preload("res://ui/messages.gd")
 
 const NOW := 1_800_000_000
 const TEST_SAVE_DIR := "user://test_saves"
+## Checks of the test phase, which come and go with the "testing" folder.
+const TEST_PHASE_CHECKS := "res://testing/test_checks.gd"
 
 var _checks := 0
 var _failures := 0
@@ -41,12 +49,28 @@ func _initialize() -> void:
 	SaveManager.save_dir = TEST_SAVE_DIR
 	_wipe_test_saves()
 	for test: Callable in [test_files, test_roster, test_combat, test_energy_caps, test_pack_gating, test_normal_wildlife,
-			test_compass, test_conversion, test_pvp_loot, test_pvp_proximity, test_shop, test_consumables, test_regions,
-			test_kingdom, test_factory_offline, test_raid, test_raid_settlement, test_save, test_world, test_rig]:
+			test_wild_groups, test_compass, test_conversion, test_pvp_loot, test_pvp_proximity, test_shop, test_consumables, test_regions,
+			test_kingdom, test_factory_offline, test_raid, test_raid_settlement, test_save, test_world, test_terrain, test_damage_rules,
+			test_plants, test_graphics, test_rig]:
 		_group = test.get_method()
 		test.call()
 	_group = "test_onboarding"
 	await test_onboarding()
+	# Nodes only get _ready() once the tree is running.
+	await process_frame
+	_group = "test_real_models"
+	test_real_models()
+	_group = "test_attacks"
+	test_attacks()
+	_group = "test_warrior_motion"
+	test_warrior_motion()
+	_group = "test_animal_motion"
+	test_animal_motion()
+	_group = "test_hunt"
+	await test_hunt()
+	_group = "test_phase"
+	if ResourceLoader.exists(TEST_PHASE_CHECKS):
+		await load(TEST_PHASE_CHECKS).run(self)
 	_wipe_test_saves()
 	print("%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -193,6 +217,7 @@ func test_normal_wildlife() -> void:
 			check(profile.coins - before >= 40 and profile.coins - before <= 60 and rewards.shards == 0, "coins only")
 	check(profile.shards.unconverted.is_empty(), "normal wildlife never drops shards")
 	check(profile.meat > 3, "meat drops sometimes")
+	spawner.clear_all() # The groups above still have members standing.
 	# Timers eventually produce a pack, and respect the active limits.
 	var most_packs := 0
 	var most_animals := 0
@@ -200,11 +225,56 @@ func test_normal_wildlife() -> void:
 		spawner.tick(0.5, Vector3.ZERO, "jungle", func(_p: Vector3) -> bool: return true)
 		most_packs = maxi(most_packs, spawner.count("pack"))
 		most_animals = maxi(most_animals, spawner.count("normal"))
-	check(most_packs == 1 and most_animals == 6, "active limits are reached and hold")
+	check(most_packs == 1 and most_animals == int(GameData.world().wildlife.normal.max_active), "active limits are reached and hold")
 	spawner.clear_all()
 	for i in 200:
 		spawner.tick(5.0, Vector3.ZERO, "jungle", func(_p: Vector3) -> bool: return false)
 	check(spawner.encounters.is_empty(), "nothing spawns where it is not allowed")
+	spawner.free()
+
+
+func test_wild_groups() -> void:
+	var spawner := Spawner.new()
+	spawner.rng.seed = 21
+	var species: Dictionary = GameData.world().wildlife.species
+	var size_rules: Dictionary = GameData.world().wildlife.size
+	var seen := {}
+	var group_sizes := {}
+	var mixed := true
+	var in_range := true
+	for region: String in GameData.world().region_order:
+		for i in 150:
+			var group := spawner.spawn_normal(region, Vector3.ZERO)
+			seen[region + ":" + group.species] = true
+			check(region in species[group.species].biomes, "%s lives in %s" % [group.species, region])
+			var count: int = group.members.size()
+			group_sizes[count] = true
+			var sizes: Array = group.sizes.values()
+			for s: float in sizes:
+				in_range = in_range and s >= float(size_rules.min) and s <= float(size_rules.max)
+			if count > 1:
+				mixed = mixed and sizes.max() - sizes.min() >= (float(size_rules.max) - float(size_rules.min)) * (count - 1.5) / count - 0.001
+			spawner.clear_all()
+	check(group_sizes.keys().all(func(n: int) -> bool: return n >= 1 and n <= 4) and group_sizes.size() == 4, "groups of 1, 2, 3 and 4 all occur")
+	check(in_range and mixed, "every animal has its own size and a group mixes small and big")
+	for region: String in GameData.world().region_order:
+		check(seen.has(region + ":wild_horse"), "horses roam the %s" % region)
+	check(seen.has("jungle:wild_fox") and not seen.has("snow:wild_fox"), "foxes live in the jungle")
+	check(seen.has("mountains:wild_bird") and not seen.has("jungle:wild_bird"), "eagles live in the mountains")
+	check(seen.has("snow:wild_polar_bear") and not seen.has("desert:wild_polar_bear"), "polar bears live in the snow")
+	for id: String in species:
+		check(ResourceLoader.exists(species[id].model), "%s has a model" % id)
+	var profile := make_profile("hunter")
+	var group := {}
+	while group.get("members", {}).size() < 3:
+		spawner.clear_all()
+		group = spawner.spawn_normal("jungle", Vector3.ZERO)
+	var ids: Array = group.members.keys()
+	spawner.report_defeat(profile, group.id, ids[0])
+	check(spawner.encounters.has(group.id), "a group stays until every member is beaten")
+	for i in range(1, ids.size()):
+		spawner.report_defeat(profile, group.id, ids[i])
+	check(not spawner.encounters.has(group.id), "a beaten group is removed")
 	spawner.free()
 
 
@@ -525,7 +595,446 @@ func test_rig() -> void:
 	partial.add_bone("Hips")
 	check(BoneValidator.validate_skeleton(partial).errors.size() == BoneValidator.BIPED.size() - 1, "missing bones are listed")
 	partial.free()
-	check(BoneValidator.required_animations("biped_shared").size() == 12, "12 shared animations")
+	check(BoneValidator.required_animations("biped_shared").size() == 27, "27 shared animations")
+
+
+func test_real_models() -> void:
+	var clips := load(GameData.table("roster_manifest").rig.clip_library) as AnimationLibrary
+	check(clips != null, "shared clip library loads")
+	for animation: String in BoneValidator.required_animations("biped_shared"):
+		if animation != "breathing_add": # Made per model from its own rest pose.
+			check(clips != null and clips.has_animation(animation), "shared clip %s exists" % animation)
+	for id: String in ["raccoon", "barn_owl", "lynx", "wolverine", "painted_dog", "coyote"]:
+		var result := BoneValidator.validate_warrior(id)
+		check(result.ok, "%s model is a valid T-pose biped %s" % [id, result.errors])
+	var scene: PackedScene = load("res://characters/base_warrior.tscn")
+	var warrior := scene.instantiate()
+	warrior.warrior_id = "wolverine"
+	root.add_child(warrior)
+	var player := warrior.get_node("AnimationPlayer") as AnimationPlayer
+	for animation: String in BoneValidator.required_animations("biped_shared"):
+		check(player.has_animation(animation) and player.get_animation(animation).get_track_count() > 0, "wolverine has a working %s" % animation)
+	var skeleton := warrior.find_child("GeneralSkeleton", true, false) as Skeleton3D
+	var hand := skeleton.find_bone("RightHand")
+	var before := skeleton.get_bone_global_pose(hand).origin
+	player.play("strike")
+	player.seek(0.35, true)
+	check(skeleton.get_bone_global_pose(hand).origin.distance_to(before) > 0.15, "a punch moves the hand")
+	var ground := 10.0
+	warrior.ground_height = func(_p: Vector3) -> float: return ground
+	warrior.snap_to_ground()
+	check(warrior.try_jump() and warrior.is_airborne(), "jump leaves the ground")
+	var peak := 0.0
+	for i in 120:
+		warrior._physics_process(1.0 / 60.0)
+		peak = maxf(peak, warrior.global_position.y - ground)
+	var height: float = GameData.combat().movement.jump_height_m
+	check(absf(peak - height) < 0.15 and not warrior.is_airborne(), "jump peaks near %.1f m and lands (%.2f)" % [height, peak])
+	warrior.ground_height = func(p: Vector3) -> float: return ground + maxf(0.0, p.x - warrior.position.x) * 3.0
+	var start: Vector3 = warrior.global_position
+	warrior.move_direction = Vector3.RIGHT
+	for i in 30:
+		warrior._physics_process(1.0 / 60.0)
+	check(warrior.global_position.distance_to(start) < 0.05, "a 72 degree slope cannot be walked up")
+	warrior.queue_free()
+
+
+func test_damage_rules() -> void:
+	check(is_equal_approx(CombatMath.final_damage(60.0, 25.0), 35.0), "damage is raw minus defense")
+	check(is_equal_approx(CombatMath.final_damage(10.0, 25.0), 1.0), "every hit does at least 1")
+	check(is_equal_approx(CombatMath.final_damage(60.0, 40.0, 0.5), 40.0), "armour piercing ignores half the defense")
+	check(is_equal_approx(CombatMath.raw_damage(50.0, "fang", "wing", 1.2), 50.0 * 1.2 * 1.3 * 1.2), "type advantage multiplies raw damage")
+	var required := BoneValidator.required_animations("biped_shared")
+	for category: String in GameData.combat().categories:
+		for slot in [1, 2, 3]:
+			var attack := CombatMath.attack_for(category, slot)
+			check(not attack.is_empty() and attack.has("kind") and float(attack.get("stamina", 0)) > 0.0, "%s has slot %d" % [category, slot])
+			var clips: Array = attack.animation if attack.animation is Array else [attack.animation]
+			for clip: String in clips:
+				check(clip in required, "%s slot %d clip %s is in the animation set" % [category, slot, clip])
+		check(float(CombatMath.attack_for(category, 3).cooldown_s) > 0.0, "%s skill has a cooldown" % category)
+	for entry: Dictionary in GameData.warriors():
+		check(GameData.combat().kits.has(entry.category), "%s has a kit" % entry.id)
+
+
+func test_attacks() -> void:
+	var combat: CombatSystem = CombatSystem.new()
+	root.add_child(combat)
+	var hero: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	hero.warrior_id = "coyote"
+	hero.combat = combat
+	root.add_child(hero)
+	hero.global_position = Vector3.ZERO
+	hero.face(Vector3.BACK)
+	var dummies: Array[Node] = []
+	var dummy := func(at: Vector3, team := "wild", category := "horn") -> Node:
+		var body := Node3D.new()
+		root.add_child(body)
+		body.global_position = at
+		var health: Node = Health.new()
+		health.body = body
+		body.add_child(health)
+		health.setup(400.0, 5.0, 10.0, category, team)
+		dummies.append(health)
+		return health
+	var stomp := CombatMath.attack_for("pack", 2)
+	var near: Node = dummy.call(Vector3(1.5, 0, 0))
+	var far: Node = dummy.call(Vector3(4.0, 0, 0))
+	var friend: Node = dummy.call(Vector3(-1.0, 0, 0), "player")
+	check(combat.sweep(hero.health, Vector3.ZERO, hero.facing(), stomp, 1.1, 360.0) == 1, "stomp hits only the enemy within 2.5 m")
+	var expected := CombatMath.final_damage(CombatMath.raw_damage(hero.health.attack, "pack", "horn", 1.1), 5.0)
+	check(is_equal_approx(near.current_hp, 400.0 - expected) and far.current_hp == 400.0 and friend.current_hp == 400.0, "damage subtracts; no friendly fire")
+	check(near.has_status("stagger"), "stomp staggers")
+	check(friend.take_damage(100.0, hero.health) == 0.0 and hero.health.take_damage(100.0, hero.health) == 0.0, "no self or team damage")
+	var behind: Node = dummy.call(Vector3(0, 0, -1.5))
+	var claw := CombatMath.attack_for("claw", 1)
+	combat.sweep(hero.health, Vector3.ZERO, Vector3.BACK, claw, 1.0, float(claw.arc_deg))
+	check(behind.current_hp == 400.0, "a 110 degree sweep misses what is behind")
+	var bitten: Node = dummy.call(Vector3(0, 0, 1.2))
+	var bite := CombatMath.attack_for("fang", 1)
+	var first := combat.strike(bitten, hero.health, bite, 1.2)
+	var after_hit: float = bitten.current_hp
+	for i in 4:
+		bitten._process(0.5)
+	check(first > 0.0 and bitten.current_hp < after_hit and bitten.current_hp > 0.0, "bleed ticks after the bite without killing in one go")
+	bitten.add_status("marked", 4.0)
+	hero.health.is_summon = true
+	var marked := combat.strike(bitten, hero.health, bite, 1.0)
+	hero.health.is_summon = false
+	var plain := combat.strike(near, hero.health, bite, 1.0)
+	check(marked > plain, "summons hit marked targets harder")
+	for health in dummies:
+		health.body.global_position = Vector3(0, 0, 50)
+	check(not combat.can_use(hero, CombatMath.attack_for("fang", 3)) and combat.last_refusal != "", "lock-on skills need a target in range")
+	var spat: Node = dummy.call(Vector3(0, 0, 4.0), "wild", "claw")
+	var spitter: Node = dummy.call(Vector3(0, 0, -60), "player", "venom")
+	spitter.attack = 50.0
+	combat._shoot(spitter, Vector3.ZERO, Vector3.BACK, CombatMath.attack_for("venom", 1), null)
+	for i in 20:
+		combat._physics_process(0.05)
+	var poisoned: float = spat.current_hp
+	spat._process(1.1)
+	check(poisoned < 400.0 and spat.current_hp < poisoned, "venom spit flies 4 m, hits and poisons")
+	var lined: Node = dummy.call(Vector3(0.3, 0, 5.0))
+	var past: Node = dummy.call(Vector3(0.3, 0, 8.0))
+	var fissure := CombatMath.attack_for("horn", 3)
+	combat._fissures.append({"me": hero.health, "attack": fissure, "origin": Vector3.ZERO, "dir": Vector3.BACK, "front": 0.0, "spikes": 0.0, "hit": []})
+	for i in 30:
+		combat._physics_process(0.05)
+	check(lined.current_hp < 400.0 and past.current_hp == 400.0 and lined.has_status("stagger"), "fissure hits along its 6.5 m line only")
+	var spun: Node = dummy.call(Vector3(1.0, 0, 0.5))
+	var whirl := CombatMath.attack_for("claw", 3)
+	combat._whirls.append({"warrior": hero, "attack": whirl, "left": float(whirl.duration_s), "wait": 0.0, "spin": 0.0})
+	var start: float = spun.current_hp
+	for i in 60:
+		combat._physics_process(0.05)
+	var per_tick := CombatMath.final_damage(CombatMath.raw_damage(hero.health.attack, "pack", "horn", float(whirl.multiplier)), 5.0)
+	var ticks := roundi((start - spun.current_hp) / per_tick)
+	check(ticks >= 7 and ticks <= 8, "whirlwind hits every 0.35 s for 2.5 s (%d hits)" % ticks)
+	var call_pack := CombatMath.attack_for("pack", 3)
+	hero.level = 1
+	combat._summon(hero, call_pack)
+	check(combat._summons_of(hero).size() == 1, "one summon at level 1")
+	hero.level = 10
+	combat._summon(hero, call_pack)
+	combat._summon(hero, call_pack)
+	check(combat._summons_of(hero).size() == 3, "three at level 10, never more")
+	check(is_equal_approx(combat._summons[0].warrior.health.max_hp, hero.max_hp * 0.4), "summons have 40% health")
+	check(not combat.can_use(hero, call_pack), "the pack cap blocks another call")
+	for health in dummies:
+		health.body.global_position = Vector3(0, 0, 80)
+	hero.stamina = 100.0
+	check(hero.try_slot(2) and hero.cooldown_left(2) > 2.9 and not hero.try_slot(2), "stomp goes on cooldown")
+	for pal: Dictionary in combat._summons:
+		pal.warrior.queue_free()
+	hero.queue_free()
+	combat.queue_free()
+	for health in dummies:
+		health.body.queue_free()
+
+
+## The clips and the code that plays them: feet that stay put, blows that land on time, legs that
+## keep running while the arms attack.
+func test_warrior_motion() -> void:
+	var clips := load(GameData.table("roster_manifest").rig.clip_library) as AnimationLibrary
+	for animation: String in GameData.table("roster_manifest").animation_sets.biped_shared.combat:
+		check(animation == "ko" or clips.has_animation(animation + "_upper"), "%s has an upper-body version" % animation)
+		if animation not in ["hit_react", "ko", "swap_in"]:
+			check(clips.get_animation(animation).has_marker("impact"), "%s marks its impact" % animation)
+	var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	warrior.warrior_id = "lynx"
+	root.add_child(warrior)
+	var player := warrior.get_node("AnimationPlayer") as AnimationPlayer
+	var tree := warrior.get_node("AnimationTree") as AnimationTree
+	var skeleton := warrior.find_child("GeneralSkeleton", true, false) as Skeleton3D
+	var leg := skeleton.get_bone_global_rest(skeleton.find_bone("LeftUpperLeg")).origin.y
+	tree.active = false
+	for gait: String in ["walk_loop", "run_loop", "sprint_loop"]:
+		var clip := player.get_animation(gait)
+		var shown := float(clip.get_meta("stride", 0.0)) * leg
+		var swept := _planted_speed(player, skeleton, gait, [skeleton.find_bone("LeftToes"), skeleton.find_bone("RightToes")], 0.06)
+		check(is_equal_approx(clip.length, 1.0) and clip.loop_mode == Animation.LOOP_LINEAR and absf(swept / shown - 1.0) < 0.25,
+				"%s covers the ground its feet show (%.2f of %.2f m)" % [gait, swept, shown])
+	tree.active = true
+	check(player.get_animation("ko") == clips.get_animation("ko_female"), "the lynx falls her own way")
+	for frame in 60:
+		warrior.move_direction = Vector3.BACK
+		warrior._physics_process(1.0 / 60.0)
+	check(is_equal_approx(warrior._ground_speed, float(GameData.combat().movement.run_speed)), "a full stick runs at the run speed")
+	warrior.play_combat("strike", 0.2)
+	var hit := player.get_animation("strike").get_marker_time("impact")
+	check(is_equal_approx(hit / float(tree.get("parameters/upper_rate/scale")), 0.2), "the blow lands when the damage does")
+	check(not warrior._whole_body, "attacking on the run keeps the legs running")
+	warrior.play_combat("stomp", 0.3)
+	check(warrior._whole_body, "a stomp takes the legs as well")
+	warrior.move_direction = Vector3.ZERO
+	for frame in 90:
+		warrior._physics_process(1.0 / 60.0)
+	warrior.play_combat("strike", 0.2)
+	check(warrior._whole_body, "attacking on the spot uses the whole body")
+	warrior.health.take_damage(1e6)
+	tree.advance(0.1)
+	check(tree.get("parameters/life/current_state") == "down" and player.get_animation("ko").loop_mode == Animation.LOOP_NONE, "a beaten warrior stays down")
+	warrior.setup("lynx", 1, 1.0)
+	tree.advance(0.1)
+	check(tree.get("parameters/life/current_state") == "up", "a fresh warrior stands")
+	warrior.queue_free()
+
+
+func test_animal_motion() -> void:
+	var rules: Dictionary = GameData.world().wildlife
+	for id: String in rules.species:
+		var animal := WildAnimal.new()
+		animal.ground_height = func(at: Vector3) -> float: return at.z * 0.3
+		animal.can_stand_at = func(at: Vector3) -> bool: return at.x < 3.0
+		root.add_child(animal)
+		animal.setup(id, 1.2)
+		var player: AnimationPlayer = animal._anim
+		check(player != null and WildAnimal.CLIPS.get_animation(id + "_attack").has_marker("impact"), "%s bites on time" % id)
+		check(not animal._clip("hit").is_empty() and not animal._clip("death").is_empty(), "%s can flinch and fall" % id)
+		if not rules.species[id].has("fly_height_m"):
+			var skeleton := animal.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			var paws := range(skeleton.get_bone_count()).filter(func(bone: int) -> bool:
+				var bone_name := String(skeleton.get_bone_name(bone))
+				return (bone_name.begins_with("front_") or bone_name.begins_with("back_")) and skeleton.get_bone_children(bone).is_empty() and "knee" not in bone_name)
+			for gait: String in ["walk", "run"]:
+				var shown := float(WildAnimal.CLIPS.get_animation("%s_%s" % [id, gait]).get_meta("natural_mps")) * 1.2
+				var clip := "wild/%s_%s" % [id, gait]
+				var swept := _planted_speed(player, skeleton, clip, paws) / player.get_animation(clip).length
+				check(absf(swept / shown - 1.0) < 0.3, "%s %s covers the ground its paws show (%.2f of %.2f m/s)" % [id, gait, swept, shown])
+		animal.global_position = Vector3.ZERO
+		for frame in 240:
+			animal.move(Vector3(0, 0, 8) - animal.global_position, float(rules.species[id].speed), 1.0 / 60.0)
+		var gap := Vector2(animal.global_position.x, animal.global_position.z - 8.0).length()
+		check(gap < 0.6 and is_equal_approx(animal.global_position.y, animal.global_position.z * 0.3), "%s arrives and stops (%.2f m off)" % [id, gap])
+		check(rules.species[id].has("fly_height_m") or animal._model.rotation.x < -0.2, "%s leans into the slope" % id)
+		for frame in 120:
+			animal.move(Vector3(20, 0, 0), 5.0, 1.0 / 60.0)
+		check(animal.global_position.x < 3.0, "%s stays where it can stand" % id)
+		check(animal.attack() > 0.0 and animal.is_busy(), "%s stops to attack" % id)
+		animal.die()
+		check(animal.is_busy(), "%s lies still" % id)
+		animal.queue_free()
+
+
+## A hunt in the real world scene: wolves notice the player, run up, spread out, bite when their jaws
+## close, give up when it gets away, and pay out once beaten.
+func test_hunt() -> void:
+	const TICK := 1.0 / 60.0
+	var profile := make_profile("hunt_test", 5, ["raccoon"])
+	profile.squad = ["raccoon"]
+	profile.current_region = "jungle"
+	SaveManager.current = profile
+	change_scene_to_file("res://world/exploration.tscn")
+	await scene_changed
+	var world := current_scene
+	var player: Node3D = world._player
+	world.set_physics_process(false) # The test runs the clock itself.
+	world._spawner.clear_all()
+	var home: Vector3 = player.global_position + Vector3(0, 0, 8)
+	world._spawner._register({"type": "normal", "species": "wild_wolf", "position": home, "members": {"m0": false, "m1": false, "m2": false}, "sizes": {"m0": 0.8, "m1": 1.0, "m2": 1.3}})
+	check(world._actors.size() == 3, "three wolves stand in the world")
+	var too_early := false
+	var bitten := false
+	var ran_through := false
+	for frame in 60 * 8:
+		var before: float = player.hp_ratio()
+		var biting: bool = world._actors.any(func(actor: Dictionary) -> bool: return actor.bite_in > 0.0 and actor.bite_in <= TICK * 1.01)
+		world._update_actors(TICK)
+		bitten = bitten or player.hp_ratio() < before
+		too_early = too_early or (player.hp_ratio() < before and not biting)
+		player.set_hp_ratio(1.0) # Kept standing, or the wolves would leave.
+		ran_through = ran_through or world._actors.any(func(actor: Dictionary) -> bool: return actor.node.global_position.distance_to(player.global_position) < actor.body_m)
+	check(bitten and not too_early, "wolves bite, and only when their jaws close")
+	check(not ran_through, "wolves stop in front of the player instead of running through")
+	_check_surrounded(world, "wolf")
+
+	world._spawner.spawn_pack("black_rhino", player.global_position + Vector3(0, 0, 9))
+	var pack_leader: Dictionary = world._actors.filter(func(actor: Dictionary) -> bool: return actor.leader != null)[0]
+	for frame in 60 * 8:
+		world._update_actors(TICK)
+		pack_leader.leader._physics_process(TICK)
+		player.set_hp_ratio(1.0)
+	_check_surrounded(world, "wolf or rhino")
+	var leader_gap: float = pack_leader.node.global_position.distance_to(player.global_position)
+	check(leader_gap > 0.7 and leader_gap < 1.8 and pack_leader.leader.move_direction == Vector3.ZERO, "the pack leader stops within reach (%.1f m)" % leader_gap)
+	for encounter: Dictionary in world._spawner.encounters.values():
+		if encounter.type == "pack":
+			world._spawner._remove(encounter.id, "test")
+
+	# The end of their territory, brought closer for the test. They turn back there, and do not change
+	# their mind at every step.
+	var wildlife: Dictionary = GameData.world().wildlife
+	var real := [wildlife.leash_range_m, wildlife.rejoin_range_m]
+	wildlife.leash_range_m = 8.0
+	wildlife.rejoin_range_m = 5.0
+	player.global_position += Vector3(0, 0, -8)
+	var changes := 0
+	for frame in 60 * 10:
+		var minds: Array = world._actors.map(func(actor: Dictionary) -> bool: return actor.chasing)
+		world._update_actors(TICK)
+		player.set_hp_ratio(1.0)
+		for i in minds.size():
+			changes += int(minds[i] != world._actors[i].chasing)
+	wildlife.leash_range_m = real[0]
+	wildlife.rejoin_range_m = real[1]
+	check(changes > 0 and changes < 60, "wolves turn back at the end of their territory without dithering (%d changes)" % changes)
+
+	player.global_position += Vector3(0, 0, -40)
+	for frame in 60 * 45:
+		world._update_actors(TICK)
+	check(player.hp_ratio() == 1.0 and world._actors.all(func(actor: Dictionary) -> bool: return actor.node.global_position.distance_to(actor.home) < 3.0), "they give up and walk home")
+	var coins: int = profile.coins
+	for actor: Dictionary in world._actors.duplicate():
+		actor.health.take_damage(1e6, player.health, "bite")
+	check(world._actors.is_empty() and world._spawner.encounters.is_empty() and profile.coins > coins, "beaten wolves pay out")
+	unload_current_scene()
+	SaveManager.current = {}
+
+
+## Everyone stands still in reach of the player, looks at it, and leaves room for the others.
+func _check_surrounded(world: Node3D, who: String) -> void:
+	var animals: Array = world._actors.filter(func(actor: Dictionary) -> bool: return actor.leader == null)
+	var before := animals.map(func(actor: Dictionary) -> Vector3: return actor.node.global_position)
+	world._update_actors(1.0 / 60.0)
+	world._player.set_hp_ratio(1.0)
+	var reach := float(GameData.world().wildlife.attack_range_m)
+	var biting := animals.filter(func(actor: Dictionary) -> bool: return actor.node.global_position.distance_to(world._player.global_position) < actor.body_m + reach)
+	check(biting.size() >= mini(animals.size(), 5), "enough of them stand in biting range (%d of %d)" % [biting.size(), animals.size()])
+	for i in animals.size():
+		var node: Node3D = animals[i].node
+		var to_player: Vector3 = world._player.global_position - node.global_position
+		check(node.global_position.distance_to(before[i]) < 0.02, "a %s that has arrived stands still" % who)
+		check(to_player.length() < 9.0, "every %s joins in (%.1f m)" % [who, to_player.length()])
+		check(node.global_basis.z.dot(to_player.normalized()) > 0.7, "every %s looks at the player" % who)
+		for j in i:
+			var room: float = node.global_position.distance_to(animals[j].node.global_position) / (animals[i].body_m + animals[j].body_m)
+			check(room > 0.45, "no %s stands inside another (%.2f)" % [who, room])
+
+
+## How fast feet move back under the body while they are down, in metres per second at normal speed.
+## A foot counts as down in the lowest `share` of its path.
+func _planted_speed(player: AnimationPlayer, skeleton: Skeleton3D, clip: String, feet: Array, share := 0.2) -> float:
+	var length := player.get_animation(clip).length
+	var paths := feet.map(func(_foot: int) -> Array: return [])
+	player.play(clip)
+	for i in 121:
+		player.seek(length * i / 120.0, true)
+		for f in feet.size():
+			paths[f].append((skeleton.global_transform * skeleton.get_bone_global_pose(feet[f])).origin)
+	var total := 0.0
+	var count := 0
+	for path: Array in paths:
+		var heights := path.map(func(at: Vector3) -> float: return at.y)
+		var limit: float = heights.min() + (heights.max() - heights.min()) * share
+		for i in 120:
+			if path[i].y < limit and path[i + 1].y < limit and path[i + 1].z < path[i].z:
+				total += (path[i].z - path[i + 1].z) * 120.0
+				count += 1
+	return total / maxi(1, count)
+
+
+func test_terrain() -> void:
+	var sampler := ChunkStreamer.Sampler.new(6.0)
+	var world := GameData.world()
+	# The height map keeps 16 bits: neighbouring metres differ by centimetres, not by steps.
+	var jumps := 0
+	var center := sampler.region_center("jungle")
+	for i in 400:
+		var a := sampler.raw_height(center.x + i * 0.5, center.z)
+		var b := sampler.raw_height(center.x + i * 0.5 + 0.5, center.z)
+		if absf(a - b) > 0.9:
+			jumps += 1
+	check(jumps == 0, "height map is smooth at half a metre (%d jumps)" % jumps)
+	for region: String in sampler.biomes:
+		var view: Array = world.regions[region].arrival_view
+		var spot := sampler.region_center(region)
+		check(spot.y > sampler.sea_y + 1.0 and not sampler.is_lava(spot.x, spot.z), "%s camp is dry, safe land" % region)
+		check(Vector2(view[0], view[1]).distance_to(Vector2(world.regions[region].center[0], world.regions[region].center[1])) > 0.03, "%s faces a landmark" % region)
+	# The map's lava rivers, crater and snow lakes are where the drawing put them.
+	check(sampler.is_lava((0.776 - 0.5) * 6000.0, (0.241 - 0.5) * 6000.0), "the volcano crater holds lava")
+	check(sampler.biome_at((0.45 - 0.5) * 6000.0, (0.14 - 0.5) * 6000.0) == "snow", "the lakes sit in the snow")
+	var weights := sampler.weights_at((0.25 - 0.5) * 6000.0, (0.40 - 0.5) * 6000.0)
+	check(weights.r > 0.3, "jungle floor is grassy")
+	var dunes := sampler.weights_at((0.5 - 0.5) * 6000.0, (0.80 - 0.5) * 6000.0)
+	check(dunes.g > 0.5, "desert floor is sand")
+
+
+func test_plants() -> void:
+	var sampler := ChunkStreamer.Sampler.new(6.0)
+	var chunk := Vector2i(floori((0.26 - 0.5) * 6000.0 / 160.0), floori((0.42 - 0.5) * 6000.0 / 160.0))
+	var first := PlantScatter.scatter(sampler, chunk, 160.0, true)
+	var again := PlantScatter.scatter(sampler, chunk, 160.0, true)
+	var far := PlantScatter.scatter(sampler, chunk, 160.0, false)
+	var trees := 0
+	var cards := 0
+	var same := true
+	for i in first.size():
+		for mesh: String in first[i].meshes:
+			if mesh.begins_with("tree") or mesh.begins_with("giant"):
+				@warning_ignore("integer_division")
+				trees += first[i].meshes[mesh].size() / PlantScatter.STRIDE
+			same = same and first[i].meshes[mesh] == again[i].meshes.get(mesh)
+		cards += far[i].cards.size()
+		same = same and far[i].cards == first[i].cards
+	check(trees > 40, "a jungle chunk grows trees (%d)" % trees)
+	check(same, "a chunk always grows the same plants, near or far")
+	@warning_ignore("integer_division")
+	check(cards / PlantScatter.STRIDE >= trees, "every tree has a distant card")
+	for region: String in GameData.world().regions:
+		for layer: String in GameData.world().regions[region].plants:
+			for plant: Dictionary in GameData.world().regions[region].plants[layer]:
+				check(_has_prop(plant.mesh), "%s %s mesh %s exists" % [region, layer, plant.mesh])
+
+
+func _has_prop(mesh: String) -> bool:
+	var state := PlantScatter.PROPS.get_state()
+	for i in state.get_node_count():
+		if state.get_node_name(i) == StringName(mesh + "_near"):
+			return true
+	return false
+
+
+func test_graphics() -> void:
+	check(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == DisplayServer.SCREEN_SENSOR_LANDSCAPE, "phones hold the game in landscape")
+	check(Messages.notch_width(Vector2i(2400, 1080), Rect2i(100, 0, 2300, 1080), 1440.0) == 60.0 and Messages.notch_width(Vector2i(2400, 1080), Rect2i(0, 0, 2400, 1080), 1440.0) == 0.0, "buttons keep clear of a camera notch")
+	const GB := 1073741824
+	check(GraphicsSettings.level_for_memory(4 * GB - 200 * 1048576) == "medium", "a 4 GB phone starts on medium")
+	check(GraphicsSettings.level_for_memory(2 * GB) == "low", "a 2 GB phone starts on low")
+	check(GraphicsSettings.level_for_memory(8 * GB) == "high", "an 8 GB phone starts on high")
+	check(GraphicsSettings.level_for_memory(0) == "medium", "unknown memory starts on medium")
+	for name: String in GraphicsSettings.rules().presets:
+		var preset: Dictionary = GraphicsSettings.rules().presets[name]
+		check(float(preset.min_render_scale) <= float(preset.render_scale) and float(preset.near_plants_m) < float(preset.far_plants_m), "%s preset is consistent" % name)
+	var old_path := GraphicsSettings.path
+	GraphicsSettings.path = "user://test_graphics.cfg"
+	GraphicsSettings.choose("low")
+	GraphicsSettings._choice = ""
+	check(GraphicsSettings.choice() == "low" and GraphicsSettings.level() == "low", "the graphics choice is remembered")
+	GraphicsSettings.choose(GraphicsSettings.AUTO)
+	DirAccess.remove_absolute(GraphicsSettings.path)
+	GraphicsSettings.path = old_path
+	GraphicsSettings._choice = ""
 
 
 func test_onboarding() -> void:

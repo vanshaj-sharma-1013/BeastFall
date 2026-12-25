@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://world/exploration.gd" id="1"]
 [ext_resource type="Script" path="res://world/chunk_streamer.gd" id="2"]
@@ -6,16 +6,23 @@
 [ext_resource type="Script" path="res://systems/wildlife_spawner.gd" id="4"]
 [ext_resource type="Script" path="res://systems/pvp_loot.gd" id="5"]
 [ext_resource type="Script" path="res://ui/hud.gd" id="6"]
+[ext_resource type="Script" path="res://world/vegetation.gd" id="7"]
+[ext_resource type="Script" path="res://world/horizon.gd" id="8"]
+[ext_resource type="Script" path="res://world/combat_system.gd" id="9"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
-background_color = Color(0.62, 0.74, 0.84, 1)
+background_color = Color(0.7, 0.84, 0.95, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.72, 0.78, 0.86, 1)
-ambient_light_energy = 0.55
+ambient_light_color = Color(0.62, 0.72, 0.86, 1)
+ambient_light_energy = 0.62
+glow_intensity = 0.45
+glow_bloom = 0.04
+glow_hdr_threshold = 1.2
 fog_enabled = true
-fog_light_color = Color(0.62, 0.74, 0.84, 1)
-fog_density = 0.0022
+fog_light_color = Color(0.7, 0.84, 0.95, 1)
+fog_density = 0.00032
+fog_sky_affect = 0.0
 
 [node name="Exploration" type="Node3D"]
 script = ExtResource("1")
@@ -24,14 +31,29 @@ script = ExtResource("1")
 environment = SubResource("env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 50, 0)
-light_color = Color(1, 0.95, 0.86, 1)
+light_color = Color(1, 0.95, 0.84, 1)
+light_energy = 1.15
+shadow_blur = 1.5
 
 [node name="ChunkStreamer" type="Node3D" parent="." node_paths=PackedStringArray("target")]
 script = ExtResource("2")
 target = NodePath("../Player")
 
+[node name="Vegetation" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "walker")]
+script = ExtResource("7")
+streamer = NodePath("../ChunkStreamer")
+walker = NodePath("../Player")
+
+[node name="Horizon" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "sun")]
+script = ExtResource("8")
+streamer = NodePath("../ChunkStreamer")
+sun = NodePath("../Sun")
+
 [node name="Player" parent="." instance=ExtResource("3")]
+careful_feet = true
+
+[node name="Combat" type="Node3D" parent="."]
+script = ExtResource("9")
 
 [node name="CameraPivot" type="Node3D" parent="."]
 
@@ -39,7 +61,8 @@ target = NodePath("../Player")
 transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 3.6, 7)
 current = true
 fov = 65.0
-far = 900.0
+near = 0.3
+far = 6500.0
 
 [node name="WildlifeSpawner" type="Node" parent="."]
 script = ExtResource("4")
@@ -55,3 +78,10 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("6")
+
+[node name="Cover" type="ColorRect" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.7, 0.84, 0.95, 1)

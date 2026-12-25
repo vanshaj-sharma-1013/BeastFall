@@ -10,18 +10,23 @@ signal prompt_answered(accepted: bool)
 const Messages := preload("res://ui/messages.gd")
 const STICK_RADIUS := 80.0
 const PAD_RADIUS := 46.0
-## action -> [label, offset from the bottom-right corner]
+## action -> [label, offset from the bottom-right corner]. Slot 1's label follows the warrior's type.
 const PADS := {
-	"attack": ["Attack", Vector2(-90, -90)],
-	"heavy": ["Heavy", Vector2(-200, -70)],
-	"dodge": ["Dodge", Vector2(-180, -170)],
-	"sprint": ["Sprint", Vector2(-70, -200)],
-	"swap": ["Swap", Vector2(-310, -60)],
-	"eat": ["Eat", Vector2(-290, -160)],
+	"slot1": ["Attack", Vector2(-100, -100)],
+	"stomp": ["Stomp", Vector2(-215, -70)],
+	"skill": ["Skill", Vector2(-95, -330)],
+	"jump": ["Jump", Vector2(-205, -185)],
+	"dodge": ["Dodge", Vector2(-90, -215)],
+	"sprint": ["Sprint", Vector2(-320, -95)],
+	"swap": ["Swap", Vector2(-310, -215)],
+	"eat": ["Eat", Vector2(-420, -75)],
 }
 
 var stick := Vector2.ZERO
 var sprint_held := false
+
+var _labels: Dictionary = {}
+var _cooldowns: Dictionary = {} # action -> 0..1 of the cooldown left
 
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
@@ -64,7 +69,7 @@ func _ready() -> void:
 
 	var menu := HBoxContainer.new()
 	add_child(menu)
-	for entry: Array in [["Map", "map"], ["Squad", "squad"], ["Camp", "camp"]]:
+	for entry: Array in [["Map", "map"], ["Squad", "squad"], ["Camp", "camp"], ["Graphics", "graphics"]]:
 		menu.add_child(Messages.button(entry[0], menu_requested.emit.bind(entry[1])))
 	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 	menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -91,6 +96,18 @@ func show_status(profile: Dictionary, warrior_name: String, hp: float, stamina: 
 	_status.text = "%s   Lv %d   %d coins   %d meat\n%s" % [profile.display_name, profile.level, profile.coins, profile.meat, warrior_name]
 	_hp.value = hp
 	_stamina.value = stamina
+
+
+func set_pad_label(action: String, text: String) -> void:
+	_labels[action] = text
+	queue_redraw()
+
+
+## Darkens pads that are cooling down. `ratios` maps actions to the share of cooldown left.
+func show_cooldowns(ratios: Dictionary) -> void:
+	if ratios != _cooldowns:
+		_cooldowns = ratios.duplicate()
+		queue_redraw()
 
 
 func show_compass(text: String) -> void:
@@ -182,8 +199,15 @@ func _draw() -> void:
 		var center := _pad_center(action)
 		var held: bool = action in _pad_fingers.values()
 		draw_circle(center, PAD_RADIUS, Color(0, 0, 0, 0.6 if held else 0.38))
-		draw_arc(center, PAD_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.55), 2.0, true)
-		draw_string(font, center + Vector2(-PAD_RADIUS, 5), PADS[action][0], HORIZONTAL_ALIGNMENT_CENTER, PAD_RADIUS * 2, 16)
+		var cooling: float = _cooldowns.get(action, 0.0)
+		if cooling > 0.0:
+			var points := PackedVector2Array([center])
+			for i in 25:
+				points.append(center + Vector2.UP.rotated(TAU * cooling * i / 24.0) * PAD_RADIUS)
+			draw_colored_polygon(points, Color(0, 0, 0, 0.55))
+		draw_arc(center, PAD_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.55 if cooling <= 0.0 else 0.25), 2.0, true)
+		draw_string(font, center + Vector2(-PAD_RADIUS, 5), _labels.get(action, PADS[action][0]), HORIZONTAL_ALIGNMENT_CENTER, PAD_RADIUS * 2, 16)
 	var origin := _stick_origin if _stick_finger != -1 else Vector2(130, size.y - 120)
-	draw_arc(origin, STICK_RADIUS, 0, TAU, 40, Color(1, 1, 1, 0.35), 3.0, true)
-	draw_circle(origin + stick * STICK_RADIUS, 30, Color(1, 1, 1, 0.35))
+	draw_circle(origin, STICK_RADIUS, Color(0, 0, 0, 0.22)) # Dark, so it also shows on snow.
+	draw_arc(origin, STICK_RADIUS, 0, TAU, 40, Color(1, 1, 1, 0.55), 3.0, true)
+	draw_circle(origin + stick * STICK_RADIUS, 30, Color(1, 1, 1, 0.55))

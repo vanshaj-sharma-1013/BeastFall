@@ -1,3 +1,9 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Raw Mixamo downloads: free to use in the game, but not to hand out as files. Keep your own backup.
+tools/art/mixamo/*.fbx
+
+# Python leftovers
+__pycache__/

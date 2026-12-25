@@ -66,10 +66,19 @@ static func animations() -> AnimationLibrary:
 		return _library
 	_library = AnimationLibrary.new()
 	_add("idle_loop", [0.0, 1.0, 2.0], [{}, {"Head": Vector2(4, 0)}, {}], true)
-	_add_gait("run_loop", 0.6, 38.0, 8.0)
-	_add_gait("sprint_loop", 0.44, 54.0, 18.0)
+	# How far each gait carries the body per cycle, in leg lengths, as for the real clips.
+	_add_gait("walk_loop", 1.8, 22.0, 3.0)
+	_add_gait("run_loop", 3.6, 38.0, 8.0)
+	_add_gait("sprint_loop", 4.8, 54.0, 18.0)
 	var tuck := {"Spine": Vector2(45, 0), "Head": Vector2(25, 0), "LeftUpperLeg": Vector2(-70, 0), "RightUpperLeg": Vector2(-40, 0), "LeftLowerLeg": Vector2(95, 0), "RightLowerLeg": Vector2(80, 0)}
 	_add("dodge", [0.0, 0.15, 0.35], [{}, tuck, {}])
+	var leap := {"LeftUpperLeg": Vector2(-55, 0), "LeftLowerLeg": Vector2(75, 0), "RightUpperLeg": Vector2(-15, 0), "RightLowerLeg": Vector2(35, 0), "LeftUpperArm": Vector2(-35, -45), "RightUpperArm": Vector2(-35, 45)}
+	_add("jump", [0.0, 0.2, 0.4], [{}, leap, leap])
+	var drop := {"LeftUpperLeg": Vector2(-25, 0), "LeftLowerLeg": Vector2(35, 0), "RightUpperLeg": Vector2(-8, 0), "RightLowerLeg": Vector2(20, 0), "LeftUpperArm": Vector2(0, -30), "RightUpperArm": Vector2(0, 30)}
+	var drop_b := {"LeftUpperLeg": Vector2(-18, 0), "LeftLowerLeg": Vector2(28, 0), "RightUpperLeg": Vector2(-12, 0), "RightLowerLeg": Vector2(26, 0), "LeftUpperArm": Vector2(0, -22), "RightUpperArm": Vector2(0, 22)}
+	_add("fall_loop", [0.0, 0.5, 1.0], [drop, drop_b, drop], true)
+	var crouch := {"LeftUpperLeg": Vector2(-60, 0), "RightUpperLeg": Vector2(-60, 0), "LeftLowerLeg": Vector2(95, 0), "RightLowerLeg": Vector2(95, 0), "Spine": Vector2(25, 0)}
+	_add("land", [0.0, 0.1, 0.45], [{}, crouch, {}], false, [0.0, -0.22, 0.0])
 	_add("atk_light_1", [0.0, 0.1, 0.2, 0.4], [{}, {"RightUpperArm": Vector2(40, 60), "Spine": Vector2(-6, 0)}, {"RightUpperArm": Vector2(-95, 80), "RightLowerArm": Vector2(0, 0), "Spine": Vector2(12, 0)}, {}])
 	_add("atk_light_2", [0.0, 0.1, 0.2, 0.4], [{}, {"LeftUpperArm": Vector2(40, -60), "Spine": Vector2(-6, 0)}, {"LeftUpperArm": Vector2(-95, -80), "LeftLowerArm": Vector2(0, 0), "Spine": Vector2(12, 0)}, {}])
 	_add("atk_light_3", [0.0, 0.15, 0.28, 0.55], [{}, {"RightUpperLeg": Vector2(25, 0), "Spine": Vector2(-10, 0)}, {"RightUpperLeg": Vector2(-95, 0), "Spine": Vector2(-18, 0)}, {}])
@@ -79,10 +88,16 @@ static func animations() -> AnimationLibrary:
 	_add("ko", [0.0, 0.5, 4.0], [{}, fallen, fallen], false, [0.0, -0.84, -0.84])
 	_add("swap_in", [0.0, 0.2, 0.5], [tuck, {"LeftUpperArm": Vector2(0, 20), "RightUpperArm": Vector2(0, -20)}, {}])
 	_add_breathing()
+	# The attack clips reuse the stand-in's few poses.
+	for alias: Array in [["bite", "atk_light_1"], ["strike", "atk_light_2"], ["slash_1", "atk_light_1"], ["slash_2", "atk_light_2"],
+			["slash_3", "atk_light_3"], ["spit", "atk_light_1"], ["charge", "dodge"], ["gust", "atk_heavy"], ["stomp", "atk_heavy"],
+			["leap_strike", "atk_heavy"], ["spin", "atk_light_3"], ["throw", "atk_light_2"], ["slam", "atk_heavy"], ["volley", "atk_heavy"], ["howl", "swap_in"]]:
+		_library.add_animation(alias[0], _library.get_animation(alias[1]))
 	return _library
 
 
-static func _add_gait(animation: String, length: float, swing: float, lean: float) -> void:
+## One cycle lasts exactly a second and starts with the left leg forward, like the real clips.
+static func _add_gait(animation: String, leg_lengths: float, swing: float, lean: float) -> void:
 	var stride := func(s: float) -> Dictionary:
 		return {
 			"Spine": Vector2(lean, 0),
@@ -91,7 +106,8 @@ static func _add_gait(animation: String, length: float, swing: float, lean: floa
 			"LeftUpperArm": Vector2(swing * s, -75), "RightUpperArm": Vector2(-swing * s, 75),
 			"LeftLowerArm": Vector2(-70, 0), "RightLowerArm": Vector2(-70, 0),
 		}
-	_add(animation, [0.0, length * 0.5, length], [stride.call(1.0), stride.call(-1.0), stride.call(1.0)], true)
+	_add(animation, [0.0, 0.5, 1.0], [stride.call(1.0), stride.call(-1.0), stride.call(1.0)], true)
+	_library.get_animation(animation).set_meta("stride", leg_lengths)
 
 
 static func _add(animation_name: String, times: Array, poses: Array, looping := false, hip_drop: Array = []) -> void:

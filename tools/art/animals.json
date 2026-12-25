@@ -1,0 +1,562 @@
+{
+	"_about": "Recipes for the wild animals built by animals_blender.py from CC0 Mesh2Motion bodies. Colours are sRGB hex. shape: bulk/legs thicken the body/legs, head/ears/tail scale those parts, snout stretches the muzzle forward. length_m is nose-to-tail length in the game (wingspan for birds).",
+	"bases": {
+		"fox": {
+			"model": "fox_model.glb",
+			"anims": {
+				"idle": "fox_animations_idle",
+				"walk": "fox_animations_walk",
+				"run": "fox_animations_run",
+				"attack": "fox_animations_bite",
+				"death": "fox_animations_death"
+			}
+		},
+		"bear": {
+			"model": "fox_variations_panda.glb",
+			"anims": {
+				"idle": "fox_animations_idle",
+				"walk": "fox_animations_walk",
+				"run": "fox_animations_trot",
+				"attack": "fox_animations_bite",
+				"death": "fox_animations_death"
+			}
+		},
+		"horse": {
+			"model": "horse_model.glb",
+			"anims": {
+				"idle": "horse_animations_idle",
+				"walk": "horse_animations_walk",
+				"run": "horse_animations_run",
+				"attack": "horse_animations_headbut",
+				"death": "horse_animations_death"
+			}
+		},
+		"bird": {
+			"model": "bird_variations_eagle.glb",
+			"anims": {
+				"idle": "bird_animations_flap",
+				"walk": "bird_animations_glide",
+				"run": "bird_animations_flap",
+				"attack": "bird_animations_hop",
+				"death": "bird_animations_death"
+			}
+		},
+		"lizard": {
+			"model": "dragon_model.glb",
+			"remove": [
+				"wing_",
+				"shoulder_",
+				"horn"
+			],
+			"anims": {
+				"idle": "dragon_animations_idle",
+				"walk": "dragon_animations_walk",
+				"run": "dragon_animations_walk",
+				"attack": "dragon_animations_attack",
+				"hit": "dragon_animations_hurt",
+				"death": "dragon_animations_death"
+			}
+		}
+	},
+	"species": {
+		"wild_wolf": {
+			"base": "fox",
+			"length_m": 1.7,
+			"shape": {
+				"bulk": 1.15,
+				"legs": 1.12,
+				"ears": 0.95,
+				"tail": 0.95
+			},
+			"paint": {
+				"base": "#837f78",
+				"back": "#4f4a44",
+				"belly": "#d9d3c7",
+				"legs": "#a59f95",
+				"muzzle": "#d6d0c4",
+				"ear_tip": "#3a3633",
+				"tail_tip": "#2e2a27"
+			}
+		},
+		"wild_coyote": {
+			"base": "fox",
+			"length_m": 1.35,
+			"shape": {
+				"bulk": 1.05,
+				"ears": 1.12
+			},
+			"paint": {
+				"base": "#ad9470",
+				"back": "#6e5c48",
+				"belly": "#e6d9c0",
+				"legs": "#c09a68",
+				"muzzle": "#c9b190",
+				"ear_tip": "#5a4a3c",
+				"tail_tip": "#231e1b"
+			}
+		},
+		"wild_painted_dog": {
+			"base": "fox",
+			"length_m": 1.35,
+			"shape": {
+				"bulk": 1.05,
+				"ears": 1.55,
+				"snout": 0.9
+			},
+			"paint": {
+				"base": "#b8833a",
+				"belly": "#b8833a",
+				"muzzle": "#1d1916",
+				"tail": "#2a2420",
+				"tail_tip": "#ece6da",
+				"patterns": [
+					{
+						"type": "blotches",
+						"colors": [
+							"#1f1a17",
+							"#c48b3c",
+							"#e8e0cf"
+						],
+						"scale": 6.0
+					}
+				]
+			}
+		},
+		"wild_raccoon": {
+			"base": "fox",
+			"length_m": 0.85,
+			"shape": {
+				"bulk": 1.22,
+				"legs": 1.05,
+				"ears": 0.78,
+				"snout": 0.8,
+				"tail_bulk": 1.45
+			},
+			"paint": {
+				"base": "#8a857d",
+				"back": "#5f5a54",
+				"belly": "#b9b3aa",
+				"legs": "#2d2a28",
+				"muzzle": "#e9e5de",
+				"ear_tip": "#eeeae4",
+				"patterns": [
+					{
+						"type": "mask",
+						"color": "#151313"
+					},
+					{
+						"type": "rings",
+						"colors": [
+							"#1e1b19",
+							"#a8a196"
+						],
+						"count": 6
+					}
+				]
+			}
+		},
+		"wild_lynx": {
+			"base": "fox",
+			"length_m": 1.05,
+			"shape": {
+				"bulk": 1.1,
+				"legs": 1.1,
+				"ears": 1.2,
+				"snout": 0.62,
+				"tail": 0.28,
+				"head_wide": 1.1
+			},
+			"paint": {
+				"base": "#bf9e6c",
+				"back": "#9a7b52",
+				"belly": "#efe8da",
+				"legs": "#c9a878",
+				"muzzle": "#efe8da",
+				"ear_tip": "#141210",
+				"tail_tip": "#141210",
+				"patterns": [
+					{
+						"type": "spots",
+						"color": "#8a6a4a",
+						"scale": 30,
+						"size": 0.2
+					}
+				]
+			}
+		},
+		"wild_tiger": {
+			"base": "fox",
+			"length_m": 2.7,
+			"shape": {
+				"bulk": 1.32,
+				"legs": 1.38,
+				"head": 1.12,
+				"snout": 0.6,
+				"ears": 0.62,
+				"tail": 1.05,
+				"head_wide": 1.18
+			},
+			"paint": {
+				"base": "#d9752a",
+				"back": "#c4631d",
+				"belly": "#f2ece0",
+				"muzzle": "#f2ece0",
+				"ear_tip": "#1a1512",
+				"tail_tip": "#120f0d",
+				"patterns": [
+					{
+						"type": "stripes",
+						"color": "#120f0d",
+						"count": 13
+					}
+				]
+			}
+		},
+		"wild_snow_leopard": {
+			"base": "fox",
+			"length_m": 2.1,
+			"shape": {
+				"bulk": 1.15,
+				"legs": 1.22,
+				"snout": 0.62,
+				"ears": 0.6,
+				"tail": 1.12,
+				"tail_bulk": 1.5,
+				"head_wide": 1.12
+			},
+			"paint": {
+				"base": "#d3d0c8",
+				"back": "#bdb9b0",
+				"belly": "#f1efea",
+				"muzzle": "#efede8",
+				"ear_tip": "#3a3836",
+				"patterns": [
+					{
+						"type": "rosettes",
+						"color": "#4e4b48",
+						"scale": 19,
+						"size": 0.34
+					}
+				]
+			}
+		},
+		"wild_wolverine": {
+			"base": "bear",
+			"length_m": 1.1,
+			"shape": {
+				"bulk": 1.05,
+				"snout": 0.95,
+				"ears": 0.8,
+				"tail": 2.4
+			},
+			"paint": {
+				"base": "#3a281d",
+				"back": "#2b1d15",
+				"belly": "#2f2119",
+				"legs": "#1c130e",
+				"muzzle": "#4a3829",
+				"patterns": [
+					{
+						"type": "side_band",
+						"color": "#a9824f"
+					}
+				]
+			}
+		},
+		"wild_polar_bear": {
+			"base": "bear",
+			"length_m": 2.6,
+			"shape": {
+				"head": 0.92,
+				"snout": 1.28,
+				"ears": 0.75
+			},
+			"paint": {
+				"base": "#ede7d8",
+				"back": "#f4efe3",
+				"belly": "#d9d2c1",
+				"legs": "#e6dfcf",
+				"muzzle": "#e2dbcb",
+				"detail": 0.6,
+				"patterns": [
+					{
+						"type": "nose",
+						"color": "#141212"
+					}
+				]
+			}
+		},
+		"wild_gorilla": {
+			"base": "bear",
+			"length_m": 1.8,
+			"shape": {
+				"bulk": 1.18,
+				"legs": 1.25,
+				"snout": 0.66,
+				"ears": 0.6,
+				"tail": 0.2
+			},
+			"paint": {
+				"base": "#1f1d1c",
+				"back": "#2a2826",
+				"belly": "#262423",
+				"legs": "#151414",
+				"muzzle": "#0f0e0e",
+				"patterns": [
+					{
+						"type": "saddle",
+						"color": "#8f8d88"
+					}
+				]
+			}
+		},
+		"wild_boar": {
+			"base": "bear",
+			"length_m": 1.5,
+			"shape": {
+				"bulk": 1.08,
+				"legs": 0.82,
+				"snout": 1.65,
+				"ears": 0.95,
+				"tail": 0.6
+			},
+			"paint": {
+				"base": "#4b3a2b",
+				"back": "#2c221a",
+				"belly": "#5a4838",
+				"legs": "#33281f",
+				"muzzle": "#6e5a4d",
+				"patterns": [
+					{
+						"type": "speckle",
+						"color": "#1e1712",
+						"scale": 60,
+						"amount": 0.35
+					}
+				]
+			},
+			"horns": "tusks",
+			"horn_color": "#efe6d2"
+		},
+		"wild_ram": {
+			"base": "horse",
+			"length_m": 1.6,
+			"shape": {
+				"bulk": 1.42,
+				"legs": 0.95,
+				"head": 0.95,
+				"snout": 0.8,
+				"ears": 0.7,
+				"tail": 0.35
+			},
+			"paint": {
+				"base": "#cbb999",
+				"back": "#d6c6a8",
+				"belly": "#e5dac6",
+				"legs": "#7d6a54",
+				"head": "#9b8466",
+				"muzzle": "#e9e1d2",
+				"detail": 0.7
+			},
+			"horns": "ram",
+			"horn_color": "#8a7356"
+		},
+		"wild_rhino": {
+			"base": "horse",
+			"length_m": 3.2,
+			"shape": {
+				"bulk": 1.6,
+				"legs": 1.75,
+				"head": 1.2,
+				"snout": 0.9,
+				"ears": 0.75,
+				"tail": 0.55
+			},
+			"paint": {
+				"base": "#7d7973",
+				"back": "#6a6660",
+				"belly": "#8d8983",
+				"legs": "#69655f",
+				"muzzle": "#86827b",
+				"detail": 0.9,
+				"patterns": [
+					{
+						"type": "speckle",
+						"color": "#5b5752",
+						"scale": 18,
+						"amount": 0.25
+					}
+				]
+			},
+			"horns": "rhino",
+			"horn_color": "#9e978a"
+		},
+		"wild_bird": {
+			"base": "bird",
+			"length_m": 1.0,
+			"shape": {},
+			"paint": {
+				"base": "#4a3322",
+				"back": "#3d2a1b",
+				"belly": "#4f3725",
+				"head": "#f2efe8",
+				"muzzle": "#e8b430",
+				"tail": "#f0ede6"
+			}
+		},
+		"wild_owl": {
+			"base": "bird",
+			"length_m": 1.0,
+			"shape": {
+				"head": 1.3,
+				"snout": 0.55
+			},
+			"paint": {
+				"base": "#a8834f",
+				"back": "#8f6c3f",
+				"belly": "#e8dcc4",
+				"head": "#b89160",
+				"patterns": [
+					{
+						"type": "face_disk",
+						"color": "#f2ebde",
+						"rim": "#5e452c"
+					},
+					{
+						"type": "speckle",
+						"color": "#4f3a25",
+						"scale": 50,
+						"amount": 0.3
+					}
+				]
+			}
+		},
+		"wild_falcon": {
+			"base": "bird",
+			"length_m": 0.95,
+			"shape": {
+				"head": 1.05
+			},
+			"paint": {
+				"base": "#55606d",
+				"back": "#47515d",
+				"belly": "#ece5d8",
+				"head": "#262a31",
+				"tail": "#4a535e",
+				"patterns": [
+					{
+						"type": "bars",
+						"color": "#4b4f55",
+						"count": 12
+					},
+					{
+						"type": "moustache",
+						"color": "#1d2026"
+					}
+				]
+			}
+		},
+		"ash_lizard": {
+			"base": "lizard",
+			"length_m": 1.4,
+			"shape": {
+				"bulk": 0.9,
+				"head": 0.9
+			},
+			"paint": {
+				"base": "#47423f",
+				"back": "#2e2a28",
+				"belly": "#5b5552",
+				"legs": "#3a3533",
+				"patterns": [
+					{
+						"type": "veins",
+						"color": "#ff6a1c",
+						"scale": 5.0
+					}
+				]
+			}
+		},
+		"wild_gila": {
+			"base": "lizard",
+			"length_m": 1.0,
+			"shape": {
+				"bulk": 1.1,
+				"legs": 1.05,
+				"head": 1.1,
+				"tail": 0.8,
+				"tail_bulk": 1.35
+			},
+			"paint": {
+				"base": "#1b1716",
+				"back": "#1b1716",
+				"belly": "#2a2422",
+				"patterns": [
+					{
+						"type": "bands",
+						"color": "#e98a5a",
+						"count": 11
+					},
+					{
+						"type": "speckle",
+						"color": "#e98a5a",
+						"scale": 40,
+						"amount": 0.3
+					}
+				]
+			}
+		},
+		"wild_komodo": {
+			"base": "lizard",
+			"length_m": 2.6,
+			"shape": {
+				"bulk": 1.08,
+				"legs": 1.1
+			},
+			"paint": {
+				"base": "#6b6354",
+				"back": "#585042",
+				"belly": "#857c6a",
+				"legs": "#5c5446",
+				"detail": 0.9,
+				"patterns": [
+					{
+						"type": "mottle",
+						"color": "#4a4336",
+						"scale": 6.0
+					}
+				]
+			}
+		},
+		"wild_fox": {
+			"base": "fox",
+			"length_m": 1.1,
+			"shape": {},
+			"paint": {
+				"base": "#c8642a",
+				"back": "#b45420",
+				"belly": "#f1ebe0",
+				"legs": "#2a1c14",
+				"muzzle": "#efe8dc",
+				"ear_tip": "#1e1612",
+				"tail_tip": "#f4efe6"
+			}
+		},
+		"wild_horse": {
+			"base": "horse",
+			"length_m": 2.3,
+			"shape": {
+				"bulk": 1.05
+			},
+			"paint": {
+				"base": "#7a4a2b",
+				"back": "#6a3f24",
+				"belly": "#8a5a38",
+				"legs": "#2a1d16",
+				"muzzle": "#3a2a22",
+				"tail": "#1e1612",
+				"detail": 0.8
+			}
+		}
+	}
+}

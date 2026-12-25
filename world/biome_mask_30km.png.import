@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cg1j7i0ebfdf0"
+path="res://.godot/imported/biome_mask_30km.png-7c2e5a2e4ccb74388406e438f7ae8add.image"
+
+[deps]
+
+source_file="res://world/biome_mask_30km.png"
+dest_files=["res://.godot/imported/biome_mask_30km.png-7c2e5a2e4ccb74388406e438f7ae8add.image"]
+
+[params]
+

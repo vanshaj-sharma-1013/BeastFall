@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cdnedjpugcgso"
+path="res://.godot/imported/plants_30km.png-ba8aa1ef363c5ee0d0a3211072c2be6c.image"
+
+[deps]
+
+source_file="res://world/plants_30km.png"
+dest_files=["res://.godot/imported/plants_30km.png-ba8aa1ef363c5ee0d0a3211072c2be6c.image"]
+
+[params]
+

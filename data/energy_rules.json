@@ -27,9 +27,6 @@
 		"regen_per_s": 18,
 		"sprint_per_s": 12,
 		"dodge": 20,
-		"atk_light_1": 6,
-		"atk_light_2": 7,
-		"atk_light_3": 9,
-		"atk_heavy": 22
+		"jump": 8
 	}
 }
