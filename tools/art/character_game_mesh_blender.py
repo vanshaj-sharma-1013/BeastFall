@@ -15,6 +15,34 @@ def bake(ob, image, socket):
     px = np.empty(image.size[0] * image.size[1] * 4, np.float32); image.pixels.foreach_get(px); px = px.reshape(image.size[1], image.size[0], 4)[::-1, :, :3]
     return np.stack([px[..., 0], px[..., 2], -px[..., 1]], -1)  # back to glTF axes, top row first
 
+def part_overlaps(me, size):
+    """Unwrapping can lay two places of a curled part, such as a horn, over each other, and then one of them shows the
+    other's colours. The faces on top become islands of their own. Returns how many faces moved."""
+    n = len(me.polygons); layer = me.uv_layers.active.uv; UV = np.empty(n * 6, np.float32); layer.foreach_get("vector", UV); UV = UV.reshape(n, 3, 2)
+    vert = np.empty(n * 3, np.int32); me.loops.foreach_get("vertex_index", vert); corner = [[(v, *p) for v, p in zip(*f)] for f in zip(vert.reshape(n, 3).tolist(), np.round(UV * 65536).astype(int).tolist())]
+    sides, near = {}, [[] for _ in range(n)]
+    for i, c in enumerate(corner):
+        for k in range(3): sides.setdefault(tuple(sorted((c[k], c[k - 1]))), []).append(i)
+    for faces in sides.values():
+        for i in faces: near[i] += [j for j in faces if j != i]
+    def texels(t):
+        lo, hi = np.ceil(t.min(0)).astype(int), np.floor(t.max(0)).astype(int); (ax, ay), (bx, by), (cx, cy) = t; d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        if (hi < lo).any() or abs(d) < 1e-9: return set()
+        x, y = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1)); u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d; v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+        m = (u > 1e-6) & (v > 1e-6) & (u + v < 1 - 1e-6); return set((y[m] * 65536 + x[m]).tolist())
+    spots = [texels(t) for t in UV.astype(np.float64) * size - 0.5]; left = set(range(n)); parts = moved = 0
+    def grow(face, taken):
+        """The island around a face, as far as its spots are still free."""
+        group, queue = [], [face]
+        while queue:
+            i = queue.pop()
+            if i in left and not spots[i] & taken: left.discard(i); taken |= spots[i]; group.append(i); queue += near[i]
+        return group
+    taken = set()
+    for i in sorted(range(n), key=lambda i: -len(spots[i])): grow(i, taken)
+    while left: group = grow(next(iter(left)), set()); parts += 1; moved += len(group); UV[group] += (2.0 * parts, 0.0)
+    layer.foreach_set("vector", UV.ravel()); me.update(); return moved
+
 if mode == "prep":
     tris, size = int(a[2]), int(a[3]); bpy.ops.wm.read_factory_settings(use_empty=True)
     d = np.load(base + "_body.npz"); V, F = d["v"], d["f"]
@@ -22,13 +50,14 @@ if mode == "prep":
     m = ob.modifiers.new("d", "DECIMATE"); m.ratio = tris / len(F); bpy.ops.object.modifier_apply(modifier="d")
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0025, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_smooth()
+    bpy.ops.object.mode_set(mode="OBJECT"); moved = part_overlaps(ob.data, size); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=True, scale=True, margin=0.002, shape_method="CONCAVE"); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_smooth()
     ob.data.materials.append(bpy.data.materials.new("Skin")); ob.data.materials[0].use_nodes = True
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = 1; sc.cycles.device = "CPU"; sc.render.bake.use_selected_to_active = False
     pos = bake(ob, bpy.data.images.new("pos", size, size, float_buffer=True), "Position"); nrm = bake(ob, bpy.data.images.new("nrm", size, size, float_buffer=True), "Normal")
     np.save(base + "_tex_pos.npy", pos.astype(np.float32)); np.save(base + "_tex_nrm.npy", nrm.astype(np.float32))
     for n in list(ob.data.materials[0].node_tree.nodes): ob.data.materials[0].node_tree.nodes.remove(n)
-    bpy.ops.wm.save_as_mainfile(filepath=base + "_game.blend"); print("PREP tris", len(ob.data.polygons), "verts", len(ob.data.vertices), "texels", int((np.linalg.norm(nrm, axis=-1) > 0.5).sum()))
+    bpy.ops.wm.save_as_mainfile(filepath=base + "_game.blend"); print("PREP tris", len(ob.data.polygons), "verts", len(ob.data.vertices), "texels", int((np.linalg.norm(nrm, axis=-1) > 0.5).sum()), "overlapping faces parted", moved)
     sys.exit(0)
 
 # --- rig -----------------------------------------------------------------------------------------

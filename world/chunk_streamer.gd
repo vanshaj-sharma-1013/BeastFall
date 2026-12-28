@@ -18,9 +18,10 @@ const BIOME_MASK_PATH := "res://world/biome_mask_30km.png"
 const WEIGHTS_PATH := "res://world/ground_weights_30km.png"
 const PLANTS_PATH := "res://world/plants_30km.png"
 const GROUND_COLOR_PATH := "res://world/ground_color_30km.png"
+const WORLD_SIZE_KM := 6.0
 
 ## Edge length of the island. 6 km keeps development fast; set to 30 for the full world.
-@export_range(1.0, 30.0, 0.5) var world_size_km := 6.0
+@export_range(1.0, 30.0, 0.5) var world_size_km := WORLD_SIZE_KM
 @export var target: Node3D
 
 
@@ -287,6 +288,16 @@ func chunk_coord(pos: Vector3) -> Vector2i:
 
 func ground_height(pos: Vector3) -> float:
 	return sampler.ground_height(pos.x, pos.z)
+
+
+## Ground that carries somebody: not lava, and no deeper under water than they can wade.
+func is_firm(pos: Vector3) -> bool:
+	return ground_height(pos) > sampler.sea_y - float(GameData.combat().movement.wade_depth_m) and not sampler.is_lava(pos.x, pos.z)
+
+
+## Whether everything that grows in a chunk is loaded, and not just its trees from afar.
+func is_detailed(coord: Vector2i) -> bool:
+	return _chunks.has(coord) and _chunks[coord].lod == 0
 
 
 func loaded_chunk_count() -> int:

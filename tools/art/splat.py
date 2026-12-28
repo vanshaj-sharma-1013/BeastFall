@@ -29,11 +29,19 @@ def _blobs(pts, cell=0.012):
     from scipy import ndimage as nd
     ij = np.floor((pts[:, [0, 2]] - pts[:, [0, 2]].min(0)) / cell).astype(int); grid = np.zeros(ij.max(0) + 1, bool); grid[tuple(ij.T)] = True
     lab, n = nd.label(nd.binary_closing(nd.binary_dilation(grid), iterations=1)); sizes = nd.sum(grid, lab, range(1, n + 1))
-    return int((sizes > 0.15 * sizes.max()).sum())
+    return int((sizes > 0.15 * sizes.max()).sum()) if n else 0
+
+def _up_axis(p):
+    """The longest side, unless it runs through the arms: height has two feet at one end and one head at the other."""
+    ext = np.ptp(p, 0); order = np.argsort(-ext)
+    for up in order[ext[order] > 0.8 * ext.max()]:
+        h = p[:, up]; lo, hi = h.min(), h.max(); q = np.delete(p, up, 1)[:, [0, 0, 1]]
+        if {_blobs(q[h < lo + 0.08 * (hi - lo)]), _blobs(q[h > hi - 0.08 * (hi - lo)])} == {1, 2}: return int(up)
+    return int(order[0])
 
 def upright(g):
     """Height along Y with the head up, arms along X, toes towards +Z; 1.85 m tall, feet at 0."""
-    p = g["pos"]; ext = np.ptp(p, 0); up = int(np.argmax(ext)); rest = [i for i in range(3) if i != up]
+    p = g["pos"]; up = _up_axis(p); rest = [i for i in range(3) if i != up]
     M = np.zeros((3, 3)); M[0, rest[0]] = 1; M[1, up] = 1; M[2, rest[1]] = 1
     if np.linalg.det(M) < 0: M[2] *= -1
     q = p @ M.T; h = q[:, 1]; lo, hi = h.min(), h.max()

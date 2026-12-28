@@ -5,6 +5,7 @@ extends Node3D
 const GameData := preload("res://systems/game_data.gd")
 const ChunkStreamer := preload("res://world/chunk_streamer.gd")
 const PlantScatter := preload("res://world/plant_scatter.gd")
+const Obstacles := preload("res://world/obstacles.gd")
 const PROPS := preload("res://world/art/props.scn")
 const STRIDE := PlantScatter.STRIDE
 const GRASS_CELL_M := 8.0
@@ -14,6 +15,9 @@ const ALWAYS_M := 45.0
 @export var streamer: ChunkStreamer
 ## Grass bends away from this node.
 @export var walker: Node3D
+
+## What stands in the way, for the chunks that are loaded.
+var obstacles := Obstacles.new()
 
 var _plants: Dictionary = {} # chunk coord -> cells from PlantScatter
 var _near: Dictionary = {} # mesh name -> MultiMesh
@@ -34,7 +38,8 @@ var _grass_cells: Dictionary = {} # Vector2i -> floats. Only the worker touches 
 
 
 func _ready() -> void:
-	PlantScatter.cards() # Read once here, before worker threads need it.
+	PlantScatter.cards() # Read once here, before worker threads need them.
+	PlantScatter.outlines()
 	_cell_half = float(GameData.world().streaming.chunk_size_m) / PlantScatter.CELLS * 0.72
 	streamer.plants_changed.connect(_on_plants_changed)
 
@@ -74,21 +79,6 @@ func apply_graphics(preset: Dictionary) -> void:
 	_dirty = true
 
 
-## True when a trunk or boulder is in the way.
-func is_blocked(pos: Vector3) -> bool:
-	var chunk := streamer.chunk_coord(pos)
-	var cells: Array = _plants.get(chunk, [])
-	if cells.is_empty():
-		return false
-	var size := float(GameData.world().streaming.chunk_size_m)
-	var cx := int((pos.x - chunk.x * size) / size * PlantScatter.CELLS)
-	var cz := int((pos.z - chunk.y * size) / size * PlantScatter.CELLS)
-	for solid: Vector3 in cells[clampi(cz, 0, 3) * PlantScatter.CELLS + clampi(cx, 0, 3)].solids:
-		if Vector2(pos.x - solid.x, pos.z - solid.y).length_squared() < solid.z * solid.z:
-			return true
-	return false
-
-
 func _process(_delta: float) -> void:
 	if _rules.is_empty():
 		return
@@ -118,6 +108,7 @@ func _on_plants_changed(coord: Vector2i, cells: Array) -> void:
 		_plants.erase(coord)
 	else:
 		_plants[coord] = cells
+	obstacles.set_chunk(coord, cells)
 	_dirty = true
 
 

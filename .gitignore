@@ -7,3 +7,6 @@ tools/art/mixamo/*.fbx
 
 # Python leftovers
 __pycache__/
+
+# Local Netlify folder
+.netlify

@@ -30,7 +30,7 @@ func _refresh() -> void:
 func _add_row(profile: Dictionary, entry: Dictionary) -> void:
 	var id: String = entry.id
 	var shards := ShardUnlock.unconverted(profile, id)
-	var info := "%s   %s %s, %d energy" % [entry.display_name, String(entry.rarity).capitalize(), entry.category, entry.energy_cost]
+	var info := "%s %s, %d energy" % [String(entry.rarity).capitalize(), entry.category, entry.energy_cost]
 	var controls: Array = []
 	if profile.owned_warriors.has(id):
 		var state: Dictionary = profile.owned_warriors[id]
@@ -42,10 +42,31 @@ func _add_row(profile: Dictionary, entry: Dictionary) -> void:
 			Messages.button("XP (%d)" % profile.potions.xp, _use_xp.bind(id), profile.potions.xp > 0),
 			Messages.button("Remove" if id in profile.squad else "Add", _toggle.bind(id)),
 		]
+		for i in 3:
+			controls[i].icon = Messages.icon(["eat", "potion", "potion"][i])
+			controls[i].add_theme_constant_override("icon_max_width", 22)
 	else:
 		info += "\n%d / %d shards" % [shards, entry.shards_required]
 		controls = [Messages.button("Unlock", _convert.bind(id), shards >= int(entry.shards_required))]
-	Messages.row(%RosterList, [Messages.label(info, true)] + controls)
+	var face := Messages.portrait(entry.display_name, id, 52.0)
+	if not profile.owned_warriors.has(id):
+		face.modulate = Color(0.55, 0.55, 0.55)
+	Messages.card(%RosterList, [face, _about(entry, info)] + controls, id in profile.squad)
+
+
+func _about(entry: Dictionary, info: String) -> VBoxContainer:
+	var lines := VBoxContainer.new()
+	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lines.add_theme_constant_override("separation", 0)
+	var title := Messages.label(entry.display_name)
+	title.theme_type_variation = &"TitleLabel"
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", Messages.RARITY_COLORS[entry.rarity])
+	lines.add_child(title)
+	var text := Messages.label(info)
+	text.add_theme_font_size_override("font_size", 14)
+	lines.add_child(text)
+	return lines
 
 
 func _toggle(id: String) -> void:

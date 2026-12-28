@@ -2,7 +2,10 @@
 	"onboarding": {
 		"starter_regions": [
 			"jungle",
-			"snow"
+			"mountains",
+			"snow",
+			"lava_ash",
+			"desert"
 		],
 		"name_min_length": 3,
 		"name_max_length": 16,
@@ -13,11 +16,29 @@
 				"coyote",
 				"barn_owl"
 			],
+			"mountains": [
+				"lynx",
+				"barn_owl",
+				"coyote",
+				"raccoon"
+			],
 			"snow": [
 				"barn_owl",
 				"lynx",
 				"coyote",
 				"raccoon"
+			],
+			"lava_ash": [
+				"coyote",
+				"lynx",
+				"raccoon",
+				"barn_owl"
+			],
+			"desert": [
+				"coyote",
+				"raccoon",
+				"lynx",
+				"barn_owl"
 			]
 		}
 	},
@@ -92,7 +113,7 @@
 							"#ffffff",
 							"#e9f4b8"
 						],
-						"solid_radius_m": 0.45
+						"solid_radius_m": 0.55
 					},
 					{
 						"mesh": "tree_2",
@@ -105,7 +126,7 @@
 							"#ffffff",
 							"#e9f4b8"
 						],
-						"solid_radius_m": 0.45
+						"solid_radius_m": 0.55
 					},
 					{
 						"mesh": "tree_3",
@@ -118,7 +139,7 @@
 							"#ffffff",
 							"#e9f4b8"
 						],
-						"solid_radius_m": 0.4
+						"solid_radius_m": 0.52
 					},
 					{
 						"mesh": "tree_5",
@@ -131,7 +152,7 @@
 							"#ffffff",
 							"#e9f4b8"
 						],
-						"solid_radius_m": 0.45
+						"solid_radius_m": 0.52
 					},
 					{
 						"mesh": "tree_4",
@@ -144,7 +165,7 @@
 							"#ffffff",
 							"#e9f4b8"
 						],
-						"solid_radius_m": 0.35
+						"solid_radius_m": 0.5
 					},
 					{
 						"mesh": "giant_1",
@@ -157,7 +178,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.9
+						"solid_radius_m": 1.12
 					},
 					{
 						"mesh": "giant_2",
@@ -170,7 +191,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.9
+						"solid_radius_m": 0.95
 					},
 					{
 						"mesh": "giant_4",
@@ -183,7 +204,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.9
+						"solid_radius_m": 0.95
 					}
 				],
 				"rocks": [
@@ -346,7 +367,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.12
 					},
 					{
@@ -360,7 +381,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.12
 					},
 					{
@@ -374,7 +395,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.12
 					},
 					{
@@ -388,7 +409,7 @@
 							"#ffffff",
 							"#d3ecc0"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.12
 					},
 					{
@@ -402,7 +423,7 @@
 							"#ffffff",
 							"#c9c2bb"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.32
 					}
 				],
 				"rocks": [
@@ -526,7 +547,7 @@
 							"#dcefff",
 							"#ffffff"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.95
 					},
 					{
@@ -540,7 +561,7 @@
 							"#dcefff",
 							"#ffffff"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.95
 					},
 					{
@@ -554,7 +575,7 @@
 							"#dcefff",
 							"#ffffff"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.95
 					},
 					{
@@ -568,7 +589,7 @@
 							"#dcefff",
 							"#ffffff"
 						],
-						"solid_radius_m": 0.35,
+						"solid_radius_m": 0.44,
 						"snow": 0.95
 					},
 					{
@@ -582,7 +603,7 @@
 							"#ffffff",
 							"#d6dbe4"
 						],
-						"solid_radius_m": 0.3,
+						"solid_radius_m": 0.32,
 						"snow": 0.6
 					}
 				],
@@ -682,7 +703,7 @@
 							"#5d5353",
 							"#3f3939"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.32
 					},
 					{
 						"mesh": "dead_2",
@@ -695,7 +716,7 @@
 							"#5d5353",
 							"#3f3939"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.36
 					},
 					{
 						"mesh": "dead_5",
@@ -708,7 +729,7 @@
 							"#5d5353",
 							"#3f3939"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.32
 					}
 				],
 				"rocks": [
@@ -806,7 +827,7 @@
 							"#ffffff",
 							"#fff0c4"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.36
 					},
 					{
 						"mesh": "palm_2",
@@ -819,7 +840,7 @@
 							"#ffffff",
 							"#fff0c4"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.5
 					},
 					{
 						"mesh": "palm_3",
@@ -832,7 +853,7 @@
 							"#ffffff",
 							"#fff0c4"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.32
 					},
 					{
 						"mesh": "palm_4",
@@ -845,7 +866,7 @@
 							"#ffffff",
 							"#fff0c4"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.38
 					}
 				],
 				"rocks": [
@@ -910,7 +931,7 @@
 							"#ffffff",
 							"#e8ffd0"
 						],
-						"solid_radius_m": 0.3
+						"solid_radius_m": 0.42
 					},
 					{
 						"mesh": "cactus_2",
@@ -923,7 +944,7 @@
 							"#ffffff",
 							"#e8ffd0"
 						],
-						"solid_radius_m": 0.35
+						"solid_radius_m": 0.5
 					},
 					{
 						"mesh": "cactus_3",
@@ -936,7 +957,7 @@
 							"#ffffff",
 							"#e8ffd0"
 						],
-						"solid_radius_m": 0.35
+						"solid_radius_m": 0.45
 					},
 					{
 						"mesh": "bush",
@@ -1319,6 +1340,7 @@
 			}
 		},
 		"aggro_range_m": 14.0,
+		"map_range_m": 120.0,
 		"give_up_range_m": 19.0,
 		"leash_range_m": 45.0,
 		"rejoin_range_m": 30.0,

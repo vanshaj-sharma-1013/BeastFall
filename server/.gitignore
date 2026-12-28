@@ -1,0 +1,6 @@
+node_modules/
+.env
+exports/
+# What the publishing tools remember about this PC. .netlify holds which site is yours.
+.netlify/
+.wrangler/

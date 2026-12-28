@@ -9,6 +9,11 @@ signal prompt_answered(accepted: bool)
 
 const Messages := preload("res://ui/messages.gd")
 const SquadList := preload("res://ui/squad_list.gd")
+const Question := preload("res://ui/question.gd")
+const PAD := preload("res://ui/art/pad.svg")
+const PAD_PRESSED := preload("res://ui/art/pad_pressed.svg")
+const STICK := preload("res://ui/art/stick.svg")
+const KNOB := preload("res://ui/art/knob.svg")
 const STICK_RADIUS := 80.0
 const PAD_RADIUS := 46.0
 ## A hurried thumb often lands just beside a button. The nearest button within this distance counts.
@@ -18,6 +23,7 @@ const STICK_AREA := Vector2(340, 330)
 ## A finger that pressed a button turns the view only after sliding this far.
 const PAD_SLIDE := 26.0
 ## action -> [label, offset from the bottom-right corner]. Slot 1's label follows the warrior's type.
+## The drawing on each button is ui/art/icons/<action>.svg.
 const PADS := {
 	"slot1": ["Attack", Vector2(-100, -100)],
 	"stomp": ["Stomp", Vector2(-215, -70)],
@@ -32,6 +38,7 @@ var stick := Vector2.ZERO
 var sprint_held := false
 
 var _labels: Dictionary = {}
+var _icons: Dictionary = {}
 var _cooldowns: Dictionary = {} # action -> 0..1 of the cooldown left
 
 var _stick_finger := -1
@@ -50,14 +57,15 @@ var _log_left := 0.0
 var _hp := ProgressBar.new()
 var _stamina := ProgressBar.new()
 var _stamina_fill := StyleBoxFlat.new()
-var _prompt := PanelContainer.new()
-var _prompt_text := Messages.label("")
-var _accept := Messages.button("", prompt_answered.emit.bind(true))
+var _prompt := Question.new()
+var _invites: Label # The number on the Friends button.
 
 
 func _ready() -> void:
 	theme = preload("res://ui/theme.tres")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for action: String in PADS:
+		_icons[action] = Messages.icon(action)
 	Input.emulate_touch_from_mouse = true # Lets the pads work with a mouse on PC.
 
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS # Keeps the small avatars smooth.
@@ -69,31 +77,31 @@ func _ready() -> void:
 	add_child(corner)
 	add_child(_squad)
 	var frame := PanelContainer.new()
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(0, 0, 0, 0.38)
-	plate.border_color = Color(1, 1, 1, 0.55)
-	plate.set_border_width_all(2)
-	plate.set_corner_radius_all(10)
-	plate.set_content_margin_all(5)
-	frame.add_theme_stylebox_override("panel", plate)
+	frame.theme_type_variation = &"Portrait"
 	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait.custom_minimum_size = Vector2(76, 76)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_portrait_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_portrait_letter.add_theme_font_size_override("font_size", 40)
+	_portrait_letter.theme_type_variation = &"TitleLabel"
+	_portrait_letter.add_theme_font_size_override("font_size", 44)
 	frame.add_child(_portrait)
 	frame.add_child(_portrait_letter)
 	corner.add_child(frame)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 8)
 	corner.add_child(column)
 	column.add_child(_status)
 	for bar: Array in [[_hp, Color("#b8443a"), 20], [_stamina, Color("#4f9a56"), 12]]:
 		var node: ProgressBar = bar[0]
 		var fill := _stamina_fill if node == _stamina else StyleBoxFlat.new()
 		fill.bg_color = bar[1]
+		fill.border_color = Color(1, 1, 1, 0.35)
+		fill.border_width_top = 3
+		fill.border_blend = true
+		fill.set_corner_radius_all(3)
 		node.add_theme_stylebox_override("fill", fill)
 		node.custom_minimum_size = Vector2(280, bar[2])
 		node.max_value = 1.0
@@ -106,19 +114,17 @@ func _ready() -> void:
 
 	var menu := HBoxContainer.new()
 	add_child(menu)
-	for entry: Array in [["Map", "map"], ["Squad", "squad"], ["Camp", "camp"], ["Graphics", "graphics"]]:
-		menu.add_child(Messages.button(entry[0], menu_requested.emit.bind(entry[1])))
-	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	# The name on the button, and the menu it opens. The drawing is ui/art/icons/<menu>.svg.
+	for entry: Array in [["Lobby", "lobby"], ["Friends", "friends"], ["Map", "map"], ["Squad", "squad"], ["Camp", "camp"], ["Graphics", "graphics"]]:
+		var button := Messages.menu_button(entry[0], entry[1], menu_requested.emit.bind(entry[1]))
+		menu.add_child(button)
+		if entry[1] == "friends":
+			_invites = Messages.count_on(button)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
-	var prompt_column := VBoxContainer.new()
-	prompt_column.add_child(_prompt_text)
-	Messages.row(prompt_column, [_accept, Messages.button("Dismiss", prompt_answered.emit.bind(false))])
-	_prompt.add_child(prompt_column)
+	_prompt.answered.connect(prompt_answered.emit)
 	add_child(_prompt)
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 80)
-	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_prompt.hide()
 	visibility_changed.connect(_release_all)
 	resized.connect(queue_redraw)
 
@@ -166,12 +172,14 @@ func notify(text: String) -> void:
 	_log_left = 4.0
 
 
-## An empty accept label shows a message that can only be dismissed.
-func show_prompt(text: String, accept := "") -> void:
-	_prompt_text.text = text
-	_accept.text = accept
-	_accept.visible = not accept.is_empty()
-	_prompt.show()
+## How many invites wait for an answer.
+func show_invites(count: int) -> void:
+	Messages.set_count(_invites, count)
+
+
+## See Question.ask().
+func show_prompt(text: String, accept := "", dismiss := "Dismiss") -> void:
+	_prompt.ask(text, accept, dismiss)
 
 
 func hide_prompt() -> void:
@@ -273,16 +281,19 @@ func _draw() -> void:
 	for action: String in PADS:
 		var center := _pad_center(action)
 		var held: bool = action in _pad_fingers.values()
-		draw_circle(center, PAD_RADIUS, Color(0, 0, 0, 0.6 if held else 0.38))
+		draw_texture_rect(PAD_PRESSED if held else PAD, Rect2(center - Vector2.ONE * PAD_RADIUS, Vector2.ONE * PAD_RADIUS * 2.0), false)
 		var cooling: float = _cooldowns.get(action, 0.0)
 		if cooling > 0.0:
 			var points := PackedVector2Array([center])
 			for i in 25:
-				points.append(center + Vector2.UP.rotated(TAU * cooling * i / 24.0) * PAD_RADIUS)
-			draw_colored_polygon(points, Color(0, 0, 0, 0.55))
-		draw_arc(center, PAD_RADIUS, 0, TAU, 32, Color(1, 1, 1, 0.55 if cooling <= 0.0 else 0.25), 2.0, true)
-		draw_string(font, center + Vector2(-PAD_RADIUS, 5), _labels.get(action, PADS[action][0]), HORIZONTAL_ALIGNMENT_CENTER, PAD_RADIUS * 2, 16)
+				points.append(center + Vector2.UP.rotated(TAU * cooling * i / 24.0) * (PAD_RADIUS - 5.0))
+			draw_colored_polygon(points, Color(0, 0, 0, 0.6))
+		var tint := Color(1, 1, 1, 1.0 if cooling <= 0.0 else 0.5)
+		var ink := Color(0.16, 0.1, 0.03) if held else tint # Dark on the lit gold.
+		draw_texture_rect(_icons[action], Rect2(center - Vector2(17, 27), Vector2(34, 34)), false, ink)
+		var label: String = _labels.get(action, PADS[action][0])
+		draw_string_outline(font, center + Vector2(-PAD_RADIUS, 24), label, HORIZONTAL_ALIGNMENT_CENTER, PAD_RADIUS * 2, 13, 4, Color(0, 0, 0, 0.0 if held else 0.7))
+		draw_string(font, center + Vector2(-PAD_RADIUS, 24), label, HORIZONTAL_ALIGNMENT_CENTER, PAD_RADIUS * 2, 13, ink)
 	var origin := _stick_origin if _stick_finger != -1 else Vector2(130, size.y - 120)
-	draw_circle(origin, STICK_RADIUS, Color(0, 0, 0, 0.22)) # Dark, so it also shows on snow.
-	draw_arc(origin, STICK_RADIUS, 0, TAU, 40, Color(1, 1, 1, 0.55), 3.0, true)
-	draw_circle(origin + stick * STICK_RADIUS, 30, Color(1, 1, 1, 0.55))
+	draw_texture_rect(STICK, Rect2(origin - Vector2.ONE * STICK_RADIUS, Vector2.ONE * STICK_RADIUS * 2.0), false) # Dark, so it also shows on snow.
+	draw_texture_rect(KNOB, Rect2(origin + stick * STICK_RADIUS - Vector2(32, 32), Vector2(64, 64)), false, Color(1, 1, 1, 0.9))

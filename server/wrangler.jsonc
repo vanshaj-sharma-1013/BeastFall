@@ -1,0 +1,12 @@
+// The live rooms on Cloudflare. "npm run deploy" publishes them.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "beastfall-rooms",
+  "main": "rooms/worker.js",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

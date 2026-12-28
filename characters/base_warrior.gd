@@ -12,6 +12,8 @@ signal knocked_out
 signal resting_hurt(id: String, share: float)
 ## Hook for face rigs. Models with an "expr_<name>" blend shape are driven automatically.
 signal expression_changed(expression: String, weight: float)
+## A combat move, flinch or knock-out started, so other players can be shown the same.
+signal move_played(move: String, hits_in: float, rate: float)
 
 const GameData := preload("res://systems/game_data.gd")
 const CombatMath := preload("res://systems/combat_math.gd")
@@ -54,6 +56,8 @@ var category := ""
 var speed_scale := 1.0
 ## Optional func(position: Vector3) -> bool. Keeps the warrior out of water and fog.
 var can_stand_at := Callable()
+## Optional func(position: Vector3) -> Vector3. Moves a place out of trunks and boulders, so the warrior slides past them.
+var slide := Callable()
 ## Optional func(position: Vector3) -> float.
 var ground_height := Callable()
 ## Height of the water surface. Deeper water slows the warrior down.
@@ -62,6 +66,10 @@ var water_y := -INF
 @export var careful_feet := false
 ## Team used to tell friend from foe: "player" or "wild".
 var team := "player"
+## Shows another player's warrior: it does nothing by itself and is only moved by mirror().
+var is_mirror := false
+## What the body is doing: a state of the animation tree's locomotion.
+var stance := "ground"
 ## The world's combat system, which works out what an attack hits. Without it attacks only animate.
 var combat: Node
 var health: Node = Health.new()
@@ -255,6 +263,15 @@ func facing() -> Vector3:
 	return _rig.global_basis.z
 
 
+## Which way it faces, in radians.
+func yaw() -> float:
+	return _rig.rotation.y
+
+
+func has_move(move: String) -> bool:
+	return _player.has_animation(move) and move in GameData.table("roster_manifest").animation_sets[GameData.warrior(warrior_id).animation_set].combat
+
+
 func socket(socket_name: String) -> BoneAttachment3D:
 	return _rig.find_child("Socket_" + socket_name, true, false) as BoneAttachment3D
 
@@ -431,6 +448,7 @@ func set_hp_ratio(ratio: float) -> void:
 ## Standing still it uses the whole body. On the move the legs keep running, except for moves that
 ## need the legs, such as a stomp.
 func play_combat(move: String, hits_in := 0.0, rate := 1.0) -> void:
+	move_played.emit(move, hits_in, rate)
 	if move == "ko":
 		_tree.set(LIFE, "down")
 		return
@@ -495,7 +513,32 @@ func snap_to_ground() -> void:
 		global_position.y = ground_height.call(global_position)
 
 
+## Puts another player's warrior where that player has it. Call it every physics frame.
+func mirror(at: Vector3, turned: float, new_stance: String) -> void:
+	var delta := get_physics_process_delta_time()
+	var moved := Vector2(at.x - global_position.x, at.z - global_position.z).length() / delta
+	var fastest := float(GameData.combat().movement.sprint_speed) * 1.5
+	_ground_speed = lerpf(_ground_speed, minf(moved, fastest), 1.0 - exp(-12.0 * delta))
+	var turning := wrapf(turned - _rig.rotation.y, -PI, PI) / delta
+	global_position = at
+	_rig.rotation.y = turned
+	stance = new_stance
+	_airborne = stance in ["jump", "fall_loop"]
+	_update_blink(delta)
+	_update_move(delta)
+	_animate(delta, turning)
+	_show_stance()
+
+
+func _show_stance() -> void:
+	var playback: AnimationNodeStateMachinePlayback = _tree.get(PLAYBACK)
+	if playback.get_current_node() != stance:
+		playback.travel(stance)
+
+
 func _physics_process(delta: float) -> void:
+	if is_mirror:
+		return
 	_clock += delta
 	_hurt_resting(delta)
 	_lockout = maxf(0.0, _lockout - delta)
@@ -570,9 +613,8 @@ func _physics_process(delta: float) -> void:
 	elif _land_left > 0.0 and _ground_speed < 1.0 and state == "ground":
 		state = "land"
 	_animate(delta, wrapf(_rig.rotation.y - facing_before, -PI, PI) / delta)
-	var playback: AnimationNodeStateMachinePlayback = _tree.get(PLAYBACK)
-	if playback.get_current_node() != state:
-		playback.travel(state)
+	stance = state
+	_show_stance()
 
 
 ## Matches the legs to the ground: which mix of walk, run and sprint, and how quickly they step.
@@ -606,6 +648,8 @@ func _step(step: Vector3) -> void:
 		if candidate.is_zero_approx():
 			continue
 		var next := global_position + candidate
+		if slide.is_valid():
+			next = slide.call(next)
 		if can_stand_at.is_valid() and not can_stand_at.call(next):
 			continue
 		if not _can_climb(next):

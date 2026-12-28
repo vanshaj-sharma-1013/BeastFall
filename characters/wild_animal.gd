@@ -3,6 +3,9 @@ extends Node3D
 ## animations. The walk and run play at the pace the ground passes under the paws.
 ## The world decides where it goes; the numbers are in data/world_rules.json (wildlife.motion).
 
+## It attacked, flinched, was staggered or died, so other devices can show the same.
+signal acted(move: String, seconds: float)
+
 const GameData := preload("res://systems/game_data.gd")
 ## Walks, runs, attacks and flinches made by tools/art/animal_gaits.gd.
 const CLIPS := preload("res://characters/animals/gaits.res")
@@ -13,6 +16,8 @@ const ARRIVED_M := 0.3
 var can_stand_at := Callable()
 ## Optional func(position: Vector3) -> float.
 var ground_height := Callable()
+## Optional func(position: Vector3) -> Vector3. Moves a place out of trunks and boulders.
+var slide := Callable()
 var species_id := ""
 var size := 1.0
 
@@ -84,16 +89,20 @@ func move(goal: Vector3, speed: float, delta: float) -> void:
 		wanted = minf(speed * clampf(cos(off_course), 0.15, 1.0), sqrt(1.6 * pull * goal.length()))
 	_speed = move_toward(_speed, wanted, pull * delta)
 	if _speed > 0.01:
-		var next := global_position + global_basis.z * _speed * delta
+		var next := _past_obstacles(global_position + global_basis.z * _speed * delta)
 		if can_stand_at.is_valid() and not can_stand_at.call(next):
 			_speed = 0.0
-			next = global_position + goal.normalized() * speed * 0.3 * delta # Works its way around.
+			next = _past_obstacles(global_position + goal.normalized() * speed * 0.3 * delta) # Works its way around.
 		if not can_stand_at.is_valid() or can_stand_at.call(next):
 			global_position = next
 	if ground_height.is_valid():
 		global_position.y = ground_height.call(global_position)
 	_lean(delta)
 	_step_in_time()
+
+
+func _past_obstacles(next: Vector3) -> Vector3:
+	return slide.call(next) if slide.is_valid() else next
 
 
 func face(direction: Vector3, delta: float) -> void:
@@ -108,6 +117,7 @@ func attack() -> float:
 	if clip == null:
 		return 0.0
 	_busy = clip.length * 0.9
+	acted.emit("attack", 0.0)
 	return clip.get_marker_time("impact") if clip.has_marker("impact") else 0.0
 
 
@@ -116,6 +126,7 @@ func flinch() -> void:
 	if is_busy() or _flinch_wait > 0.0:
 		return
 	_flinch_wait = float(_motion.flinch_every_s)
+	acted.emit("flinch", 0.0)
 	if _play_once("hit") != null:
 		_busy = minf(0.35, _anim.current_animation_length)
 
@@ -125,11 +136,13 @@ func stagger(seconds: float) -> void:
 	if not _dead:
 		_play_once("hit")
 		_busy = seconds
+		acted.emit("stagger", seconds)
 
 
 ## Falls down, lies there for a moment, sinks into the ground and is gone.
 func die() -> void:
 	_dead = true
+	acted.emit("die", 0.0)
 	var lies := float(_motion.corpse_s)
 	var clip := _play_once("death")
 	if clip != null:
@@ -140,6 +153,30 @@ func die() -> void:
 	gone.tween_interval(lies)
 	gone.tween_property(_model, "position:y", -0.6 * size, 0.8).set_ease(Tween.EASE_IN)
 	gone.tween_callback(queue_free)
+
+
+## Puts an animal that a friend's phone moves where it is now. Call it every physics frame.
+func mirror(at: Vector3, turned: float) -> void:
+	var delta := get_physics_process_delta_time()
+	_busy -= delta
+	_flinch_wait -= delta
+	if _dead:
+		return
+	var moved := minf(Vector2(at.x - global_position.x, at.z - global_position.z).length() / delta, float(_species.speed) * 1.5)
+	_speed = lerpf(_speed, moved, 1.0 - exp(-12.0 * delta))
+	global_position = at
+	rotation.y = turned
+	_lean(delta)
+	_step_in_time()
+
+
+## Does what the same animal did on the server.
+func act(move: String, seconds: float) -> void:
+	match move:
+		"attack": attack()
+		"flinch": flinch()
+		"stagger": stagger(seconds)
+		"die": die()
 
 
 ## The species' own version of a clip where there is one, otherwise the model's.

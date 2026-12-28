@@ -1,0 +1,10 @@
+{
+	"api_url": "https://beastfall-c4b528.netlify.app",
+	"request_timeout_s": 12,
+	"cloud_save_every_s": 60,
+	"cloud_save_gap_s": 10,
+	"world": {
+		"updates_per_s": 15,
+		"view_m": 150
+	}
+}

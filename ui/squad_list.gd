@@ -58,12 +58,7 @@ func _draw() -> void:
 		var member := _members[i]
 		var card := card_rect(i)
 		var out: bool = member.hp <= 0.0
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color(0.28, 0.2, 0.05, 0.72) if member.active else Color(0, 0, 0, 0.62)
-		plate.border_color = Color("#f2c76b") if member.active else Color(1, 1, 1, 0.3)
-		plate.set_border_width_all(2)
-		plate.set_corner_radius_all(9)
-		draw_style_box(plate, card)
+		draw_style_box(get_theme_stylebox("panel", "RowPanelLit" if member.active else "RowPanel"), card)
 		var picture := Rect2(card.position + Vector2(4, 4), Vector2(46, 46))
 		var tint := Color(0.5, 0.5, 0.5, 0.9) if out else Color.WHITE
 		if face(member.id):
@@ -72,9 +67,9 @@ func _draw() -> void:
 			draw_string(font, picture.position + Vector2(0, 33), str(member.name).left(1), HORIZONTAL_ALIGNMENT_CENTER, 46, 28, tint)
 		var at := card.position + Vector2(56, 0)
 		var width := card.size.x - 64.0
-		draw_string(font, at + Vector2(0, 15), member.name, HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color(0.8, 0.8, 0.8) if out else Color.WHITE)
-		_bar(Rect2(at + Vector2(0, 20), Vector2(width, 8)), member.hp, Color("#d04a3c"))
-		_bar(Rect2(at + Vector2(0, 30), Vector2(width, 5)), 0.0 if out else member.stamina, Color("#5cb865"))
+		draw_string(font, at + Vector2(0, 17), member.name, HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color(0.8, 0.8, 0.8) if out else Color.WHITE)
+		_bar(Rect2(at + Vector2(0, 22), Vector2(width, 8)), member.hp, Color("#d04a3c"))
+		_bar(Rect2(at + Vector2(0, 32), Vector2(width, 5)), 0.0 if out else member.stamina, Color("#5cb865"))
 		if out:
 			draw_string(font, at + Vector2(0, 48), "Knocked out", HORIZONTAL_ALIGNMENT_LEFT, width, 12, Color("#ff9a8c"))
 			continue

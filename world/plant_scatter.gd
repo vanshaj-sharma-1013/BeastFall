@@ -13,6 +13,7 @@ const STRIDE := 20
 const CHANNELS := {"trees": 0, "rocks": 2, "bushes": 3}
 
 static var _cards: Dictionary = {}
+static var _outlines: Dictionary = {}
 
 
 ## Distant-tree cards: mesh name -> [cell in the sheet, card size in metres].
@@ -25,8 +26,27 @@ static func cards() -> Dictionary:
 	return _cards
 
 
+## Points on the surface of each stone, from which the outline of a turned and tilted one is made:
+## mesh name -> points. The part that is sunk into the ground is left out.
+static func outlines() -> Dictionary:
+	if _outlines.is_empty():
+		var props := PROPS.instantiate()
+		for child in props.get_children():
+			var parts := String(child.name).rsplit("_", true, 1)
+			if parts[1] != "near" or not parts[0].begins_with("rock"):
+				continue
+			var points := PackedVector3Array()
+			for surface: int in child.mesh.get_surface_count():
+				for point: Vector3 in child.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					if point.y > 0.2:
+						points.append(point)
+			_outlines[parts[0]] = points
+		props.free()
+	return _outlines
+
+
 ## Returns CELLS x CELLS cells: {"mid": Vector2, "meshes": {name: floats}, "cards": floats,
-## "solids": [Vector3(x, z, radius)]}. Chunks further away only get their tree cards.
+## "solids": [see world/obstacles.gd]}. Chunks further away only get their tree cards.
 static func scatter(sampler: RefCounted, coord: Vector2i, chunk_size: float, everything: bool) -> Array:
 	var origin := Vector2(coord) * chunk_size
 	var cell_size := chunk_size / CELLS
@@ -98,5 +118,15 @@ static func _place(cell: Dictionary, plant: Dictionary, at: Vector3, size: float
 		cell.meshes[plant.mesh] = []
 	cell.meshes[plant.mesh].append_array([b.x.x, b.y.x, b.z.x, at.x, b.x.y, b.y.y, b.z.y, at.y, b.x.z, b.y.z, b.z.z, at.z, 1.0, 1.0, 1.0, 1.0, tint.r, tint.g, tint.b, snow])
 	var radius := float(plant.get("solid_radius_m", 0.0)) * size
-	if radius > 0.25:
-		cell.solids.append(Vector3(at.x, at.z, radius))
+	if outlines().has(plant.mesh):
+		var points := PackedVector2Array()
+		for point: Vector3 in outlines()[plant.mesh]:
+			var turned := b * point
+			points.append(Vector2(at.x + turned.x, at.z + turned.z))
+		var hull := Geometry2D.convex_hull(points)
+		var reach := 0.0
+		for corner in hull:
+			reach = maxf(reach, corner.distance_to(Vector2(at.x, at.z)))
+		cell.solids.append({"at": Vector2(at.x, at.z), "reach": reach, "hull": hull})
+	elif radius > 0.2:
+		cell.solids.append({"at": Vector2(at.x, at.z), "reach": radius, "hull": PackedVector2Array()})

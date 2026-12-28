@@ -1,0 +1,28 @@
+{
+  "name": "beastfall-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Login, cloud saves, invites and live rooms for Beastfall: First Hunt.",
+  "scripts": {
+    "start": "node start.js",
+    "play2": "node start.js --windows=2",
+    "check": "node src/check.js",
+    "deploy": "node deploy.js",
+    "export": "node src/export.js",
+    "test": "node --test --test-timeout=30000 --test-force-exit \"test/*.test.js\"",
+    "open-map": "node src/open-map.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "mongodb": "^8.0.0"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "mongodb-memory-server-core": "^12.1.0",
+    "wrangler": "^4.177.0"
+  }
+}

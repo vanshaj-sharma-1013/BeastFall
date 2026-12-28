@@ -1,0 +1,7 @@
+# The API on Netlify. "npm run deploy" publishes it.
+[build]
+  publish = "public"
+  command = ""
+
+[functions]
+  directory = "netlify/functions"

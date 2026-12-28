@@ -3,8 +3,8 @@
 These scripts made the island maps, plants, textures, warrior bodies and animation library in the
 project. Godot ignores this folder (`tools/.gdignore`), so nothing here goes into the app.
 
-They need Python 3.11 with NumPy, SciPy, Pillow and scikit-image, Blender 4.5 (for the
-`*_blender.py` scripts) and Node.js (for `clips_decode.cjs`, with `@gltf-transform/core`,
+They need Python 3.11 or newer with NumPy, SciPy, Pillow and scikit-image, Blender 4.5 or newer (for the
+`*_blender.py` scripts; the warrior ones last ran in 5.3) and Node.js (for `clips_decode.cjs`, with `@gltf-transform/core`,
 `@gltf-transform/extensions`, `@gltf-transform/functions` and `meshoptimizer` installed). Every
 script takes its folders as arguments; the first argument of the Python scripts is the folder
 holding the Python libraries (use `.` if they are installed normally).
@@ -37,13 +37,16 @@ Camp positions and plots from step 3 go into `data/world_rules.json` (`center`) 
 ## Warriors from Gaussian-splat files (.ply)
 
 Use these for any warrior that has a splat `.ply` with colours (the raccoon, barn owl, lynx,
-painted dog, scarred coyote, wolverine and gila monster so far). `<out>` is a path prefix such as `work/raccoon`.
+painted dog, scarred coyote, wolverine, gila monster, mountain ram, bengal tiger and peregrine falcon so far). `<out>` is a path prefix such as `work/raccoon`.
 
 1. `character_from_splat.py <libs> <scikit-image libs> <folder of splat.py> <model.ply> <out>`
    stands the splat upright (1.85 m, facing +Z), saves reference pictures (`<out>_ref.png`) and
-   builds a solid body (`<out>_body.npz`).
+   builds a solid body (`<out>_body.npz`). Skin that is thin or missing under clothes is closed, and
+   layers of cloth that nearly touch become one, so nothing hidden can poke through when the warrior
+   moves. The first seven were made before that (28 December 2026); making one again may look different.
 2. `blender -b --python character_game_mesh_blender.py -- prep <out> 20000 2048` reduces the body to
-   20,000 triangles, unwraps it and records where each texel sits on the body.
+   20,000 triangles, unwraps it so that no two places share a spot in the texture, and records where
+   each texel sits on the body.
 3. `character_texture_from_splat.py <libs> <out>` colours every texel the way a splat viewer sees
    that spot (`<out>_albedo.png`). If shaggy fur ends up with black specks, run
    `character_texture_fix_dark.py <libs> <out>` next; it corrects only the spots that came out
@@ -78,7 +81,8 @@ The moves come from Mixamo. To add or replace one:
 1. Download it as **FBX Binary, Without Skin, 30 fps, no keyframe reduction**, with **In Place** ticked
    where that box appears.
 2. Put it in `mixamo/` under the name of the move, such as `strike.fbx`. All names are in `MOVES` in
-   `clips_library.gd`.
+   `clips_library.gd`. A file with another name works too: name it in the move's `file`, as the charge
+   does with `Headbutt.fbx`.
 3. Run `bash tools/art/build_clips.sh "<path to the Godot console exe>"` in Git Bash. It works in a
    temporary copy and writes `characters/animations/humanoid_clips.res`. Moves without a file keep the
    clip they have.
@@ -92,6 +96,17 @@ matches `jump_height_m` and `gravity`: change its `map` when changing those.
 
 Run `warrior_scene.gd` (from the project's root, like `animal_gaits.gd`) only after changing the move
 lists in `data/roster_manifest.json`; it rebuilds `characters/base_warrior.tscn`.
+
+## The gray and gold screens
+
+`python tools/art/ui_art.py` (needs Pillow and NumPy) draws every button, panel and icon in `ui/art/` as
+SVG and cuts the gold frame out of `ui/login_with_frame.png`. Colours are at the top of the script. How
+the pieces are used, with sizes and text colours, is in `ui/theme.tres`.
+
+To change a background, replace `ui/art/lobby.png` or `ui/art/loading.png`, or the login painting here in
+`ui/` and run the script again. The fires that flicker are listed by their place in the picture: `fires`
+on the Backdrop node of each scene, and `FIRES` in `ui/loading_screen.gd`. The warrior's spot in the lobby
+is `FEET` in `ui/hero_stage.gd`.
 
 ## Warriors from point-only files (no colour)
 

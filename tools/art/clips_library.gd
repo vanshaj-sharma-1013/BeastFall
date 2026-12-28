@@ -30,7 +30,7 @@ const CLEARANCE := {"LeftToes": 0.0, "RightToes": 0.0, "LeftFoot": 0.055, "Right
 		"UpperChest": 0.13, "Head": 0.10, "LeftHand": 0.04, "RightHand": 0.04, "LeftLowerArm": 0.05, "RightLowerArm": 0.05,
 		"LeftLowerLeg": 0.06, "RightLowerLeg": 0.06}
 
-## Options: map, hit, loop, gait (a walking cycle), takeoff (when the feet leave the ground), air ([take-off, landing] in the source: the jump
+## Options: file (the source, when it is not named after the move), map, hit, loop, gait (a walking cycle), takeoff (when the feet leave the ground), air ([take-off, landing] in the source: the jump
 ## itself is taken out), pin (0 to 1, how firmly the hips stay over the body's own position), whole (the legs belong to the move for this long after the hit, even when
 ## the warrior is moving), stand_in ({file, and any options to use instead}).
 const MOVES := {
@@ -50,12 +50,14 @@ const MOVES := {
 	"swap_in": {"map": [[0.0, 0.10], [0.13, 0.30], [0.32, 0.62], [0.76, 1.45], [1.10, 1.95]]},
 	# Attacks. A bite reaches out with open arms, snaps shut on the hit, holds, then lets go.
 	"bite": {"map": [[0.0, 2.84], [0.06, 2.78], [0.22, 2.28], [0.34, 2.18], [0.52, 2.72], [0.80, 3.35]], "hit": 0.22, "pin": 0.8},
-	"strike": {"stand_in": {"file": "punch-cross", "map": [[0.0, 0.12], [0.18, 0.31], [0.29, 0.46], [0.58, 1.12]], "hit": 0.18}},
-	"slash_1": {"stand_in": {"file": "sword-regular-a", "map": [[0.0, 0.05], [0.14, 0.24], [0.30, 0.34], [0.64, 0.41]], "hit": 0.14}},
-	"slash_2": {"stand_in": {"file": "sword-regular-b", "map": [[0.0, 0.05], [0.14, 0.26], [0.30, 0.37], [0.64, 0.46]], "hit": 0.14}},
-	"slash_3": {"stand_in": {"file": "sword-regular-c", "map": [[0.0, 0.42], [0.14, 0.66], [0.30, 0.82], [0.66, 1.42]], "hit": 0.14}},
+	"strike": {"map": [[0.0, 0.78], [0.18, 1.04], [0.64, 1.52]], "hit": 0.18},
+	# The three claw slashes follow on from each other: down with the left claw, up again with it, then a rising blow.
+	"slash_1": {"map": [[0.0, 1.13], [0.14, 1.30], [0.24, 1.42], [0.36, 1.68], [0.66, 2.05]], "hit": 0.14, "pin": 0.8},
+	"slash_2": {"map": [[0.0, 0.55], [0.14, 0.72], [0.34, 0.94], [0.50, 1.00]], "hit": 0.14, "pin": 0.8},
+	"slash_3": {"map": [[0.0, 0.30], [0.14, 0.475], [0.40, 0.76], [0.72, 1.12]], "hit": 0.14, "pin": 0.8},
 	"spit": {"stand_in": {"file": "two-handed-overhead-slam", "map": [[0.0, 0.26], [0.10, 0.42], [0.22, 0.72], [0.36, 0.86], [0.66, 1.40]], "hit": 0.22}},
-	"charge": {"whole": 0.32, "stand_in": {"file": "shield-dash-rm", "map": [[0.0, 0.0], [0.12, 0.14], [0.44, 0.50], [0.80, 0.90]], "hit": 0.12}},
+	# Rears back, then rams with the head down for as long as the dash lasts.
+	"charge": {"file": "Headbutt", "map": [[0.0, 0.20], [0.12, 0.60], [0.28, 0.76], [0.44, 0.86], [0.80, 1.20]], "hit": 0.12, "pin": 0.6, "whole": 0.32},
 	"gust": {"stand_in": {"file": "bite", "map": [[0.0, 2.40], [0.18, 2.72], [0.34, 2.86], [0.62, 3.40]], "hit": 0.18}},
 	"stomp": {"whole": 0.18, "stand_in": {"file": "attack-ground-pound", "map": [[0.0, 0.04], [0.24, 0.24], [0.45, 0.62], [0.62, 0.77], [0.92, 0.84]], "hit": 0.45}},
 	"leap_strike": {"whole": 0.18, "stand_in": {"file": "jump-attack", "map": [[0.0, 0.42], [0.18, 0.62], [0.35, 0.92], [0.50, 1.14], [0.64, 1.32], [1.05, 1.95]], "hit": 0.50}},

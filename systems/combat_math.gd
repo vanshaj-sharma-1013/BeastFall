@@ -22,6 +22,14 @@ static func category_modifier(attacker: String, defender: String, situational :=
 	return clampf(dealt * taken * situational, rules.modifier_clamp.min, rules.modifier_clamp.max)
 
 
+static func animal_hp(species: Dictionary, size: float) -> float:
+	return float(species.max_hp) * pow(size, float(GameData.world().wildlife.size.hp_power))
+
+
+static func animal_attack(species: Dictionary, size: float) -> float:
+	return float(species.attack) * pow(size, float(GameData.world().wildlife.size.attack_power))
+
+
 static func warrior_stats(warrior_id: String, level: int) -> Dictionary:
 	var rules: Dictionary = GameData.combat()
 	var rarity_id: String = GameData.warrior(warrior_id).rarity

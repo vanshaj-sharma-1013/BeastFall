@@ -385,13 +385,19 @@ func _switch(text: String, cheat: String) -> Button:
 
 func _make_theme() -> Theme:
 	var look: Theme = preload("res://ui/theme.tres").duplicate()
-	var lit := (look.get_stylebox("normal", "Button") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	lit.bg_color = Color(0.68, 0.46, 0.12)
-	lit.border_color = Color(0.95, 0.78, 0.42)
-	look.set_stylebox("pressed", "Button", lit)
+	for state: String in ["normal", "hover", "disabled"]: # Narrow buttons, because there are many.
+		look.set_stylebox(state, "Button", look.get_stylebox(state, "IconButton"))
+	var lit: StyleBox = look.get_stylebox("hover_pressed", "Button").duplicate()
+	lit.content_margin_left = 8.0
+	lit.content_margin_right = 8.0
+	look.set_stylebox("pressed", "Button", lit) # A switch that is on is lit.
 	look.set_stylebox("hover_pressed", "Button", lit)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.06, 0.08, 0.08, 0.92)
-	back.set_content_margin_all(12)
-	look.set_stylebox("panel", "PanelContainer", back)
+	for kind: String in ["Button", "TabContainer"]:
+		look.set_font_size("font_size", kind, 15)
+	look.set_stylebox("panel", "TabContainer", StyleBoxEmpty.new())
+	for state: String in ["tab_selected", "tab_unselected", "tab_hovered"]:
+		var tab: StyleBox = look.get_stylebox(state, "TabContainer").duplicate()
+		tab.content_margin_left = 10.0
+		tab.content_margin_right = 10.0
+		look.set_stylebox(state, "TabContainer", tab)
 	return look

@@ -4,8 +4,8 @@ extends RefCounted
 ##
 ## It keeps its own save folder and changes rules only in memory, so player saves and the files in
 ## data/ stay as they are. It works in the editor and in debug apps, never in a release app.
-## To go live, delete the "testing" folder. The game looks for it in two places and carries on
-## without it: ui/login_starter.gd and tests/validate_systems.gd.
+## To go live, delete the "testing" folder. The game looks for it in a few places and carries on
+## without it: ui/login_starter.gd, ui/lobby.gd, tests/validate_systems.gd and tests/validate_ui.gd.
 
 const GameData := preload("res://systems/game_data.gd")
 const SaveManager := preload("res://systems/save_manager.gd")
@@ -27,13 +27,18 @@ static func is_allowed(enabled: bool, debug_build: bool) -> bool:
 	return enabled and debug_build
 
 
+## Whether the tester's own save is open now.
+static func is_on() -> bool:
+	return SaveManager.save_dir == settings().save_dir
+
+
 ## Adds the test button to the login screen. Called by ui/login_starter.gd.
 static func add_to(login: Control) -> void:
 	if not is_allowed(settings().enabled, OS.is_debug_build()):
 		return
 	var button := Messages.button("Test everything", func() -> void: open_world(login.get_tree()))
 	button.name = "TestButton"
-	button.custom_minimum_size = Vector2(320, 64)
+	button.custom_minimum_size = Vector2(340, 50)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var note := Messages.label("Test phase: all maps and warriors unlocked, with its own save.")
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -55,7 +60,7 @@ static func open_world(tree: SceneTree, start_over := false) -> void:
 ## Back to the normal game's first screen and the normal save folder.
 static func leave(tree: SceneTree) -> void:
 	SaveManager.save_current()
-	SaveManager.save_dir = "user://saves"
+	SaveManager.save_dir = SaveManager.home().path_join("saves")
 	SaveManager.current = {}
 	tree.change_scene_to_file(LOGIN_SCENE)
 

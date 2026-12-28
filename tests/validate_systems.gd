@@ -18,6 +18,7 @@ const RaidManager := preload("res://systems/raid_manager.gd")
 const ChunkStreamer := preload("res://world/chunk_streamer.gd")
 const BoneValidator := preload("res://characters/bone_validator.gd")
 const PlantScatter := preload("res://world/plant_scatter.gd")
+const Obstacles := preload("res://world/obstacles.gd")
 const GraphicsSettings := preload("res://systems/graphics_settings.gd")
 const Health := preload("res://systems/health.gd")
 const CombatSystem := preload("res://world/combat_system.gd")
@@ -25,6 +26,7 @@ const WildAnimal := preload("res://characters/wild_animal.gd")
 const Messages := preload("res://ui/messages.gd")
 const ActionQueue := preload("res://characters/action_queue.gd")
 const Hud := preload("res://ui/hud.gd")
+const NearbyMap := preload("res://ui/nearby_map.gd")
 
 const NOW := 1_800_000_000
 const TEST_SAVE_DIR := "user://test_saves"
@@ -51,7 +53,7 @@ func _initialize() -> void:
 	SaveManager.save_dir = TEST_SAVE_DIR
 	_wipe_test_saves()
 	for test: Callable in [test_files, test_roster, test_combat, test_energy_caps, test_pack_gating, test_normal_wildlife,
-			test_wild_groups, test_compass, test_conversion, test_pvp_loot, test_pvp_proximity, test_shop, test_consumables, test_regions,
+			test_wild_groups, test_compass, test_nearby_map, test_conversion, test_pvp_loot, test_pvp_proximity, test_shop, test_consumables, test_regions,
 			test_kingdom, test_factory_offline, test_raid, test_raid_settlement, test_save, test_world, test_terrain, test_damage_rules,
 			test_plants, test_graphics, test_rig]:
 		_group = test.get_method()
@@ -62,6 +64,8 @@ func _initialize() -> void:
 	await process_frame
 	_group = "test_real_models"
 	test_real_models()
+	_group = "test_obstacles"
+	test_obstacles()
 	_group = "test_attacks"
 	test_attacks()
 	_group = "test_warrior_motion"
@@ -300,6 +304,26 @@ func test_compass() -> void:
 	check(ping.leader_id == "lynx" and is_equal_approx(ping.bearing_deg, 90.0) and is_equal_approx(ping.distance_m, 100.0), "east is 90 degrees")
 	check(is_equal_approx(spawner.get_nearest_spawn_bearing(Vector3(0, 0, 400)).bearing_deg, 0.0), "north is 0 degrees")
 	spawner.free()
+
+
+func test_nearby_map() -> void:
+	var here := Vector3(500, 20, -900)
+	var reach := NearbyMap.range_m()
+	check(NearbyMap.within_range(here, []).is_empty(), "an empty place shows nothing")
+	var things := [
+		{"at": here + Vector3(reach + 1.0, 0, 0), "kind": "animal", "name": "Wild Boar"},
+		{"at": here + Vector3(0, 90, reach - 1.0), "kind": "animal", "name": "Wild Boar"},
+		{"at": here + Vector3(5, 0, reach - 5.0), "kind": "animal", "name": "Wild Boar"},
+		{"at": here + Vector3(0, 0, -50), "kind": "animal", "name": "Wild Boar"},
+		{"at": here + Vector3(60, 0, 0), "kind": "leader", "name": "Wild Raccoon", "title": "Raccoon", "face": "raccoon"},
+		{"at": here + Vector3(66, 0, 0), "kind": "animal", "name": "Wild Raccoon"},
+	]
+	var shown := NearbyMap.within_range(here, things)
+	check(shown.size() == 5, "only what is close enough shows, however high it is")
+	check(shown[2].place.y < 0.0 and shown[3].place.x > 0.0, "north is up and east is right")
+	var texts := NearbyMap.names(shown).map(func(entry: Dictionary) -> String: return entry.text)
+	texts.sort()
+	check(texts == ["Raccoon pack", "Wild Boar", "Wild Boar x2"], "each group has one name: %s" % [texts])
 
 
 func test_conversion() -> void:
@@ -616,7 +640,8 @@ func test_real_models() -> void:
 	for animation: String in BoneValidator.required_animations("biped_shared"):
 		if animation != "breathing_add": # Made per model from its own rest pose.
 			check(clips != null and clips.has_animation(animation), "shared clip %s exists" % animation)
-	for id: String in ["raccoon", "barn_owl", "lynx", "wolverine", "painted_dog", "coyote", "gila_monster"]:
+	for id: String in ["raccoon", "barn_owl", "lynx", "wolverine", "painted_dog", "coyote", "gila_monster", "mountain_ram", "bengal_tiger",
+			"peregrine_falcon"]:
 		var result := BoneValidator.validate_warrior(id)
 		check(result.ok, "%s model is a valid T-pose biped %s" % [id, result.errors])
 	var scene: PackedScene = load("res://characters/base_warrior.tscn")
@@ -632,6 +657,13 @@ func test_real_models() -> void:
 	player.play("strike")
 	player.seek(0.35, true)
 	check(skeleton.get_bone_global_pose(hand).origin.distance_to(before) > 0.15, "a punch moves the hand")
+	for blow: Array in [["strike", "RightHand"], ["slash_1", "LeftHand"], ["slash_2", "LeftHand"], ["slash_3", "LeftHand"], ["charge", "Head"]]:
+		var clip := clips.get_animation(blow[0])
+		check(clip.get_meta("from", "") == "Mixamo", "%s is the user's own Mixamo move" % blow[0])
+		player.play(blow[0])
+		player.seek(clip.get_marker_time("impact"), true)
+		var reach := skeleton.get_bone_global_pose(skeleton.find_bone(blow[1])).origin.z - skeleton.get_bone_global_pose(skeleton.find_bone("Hips")).origin.z
+		check(reach > 0.3, "%s reaches forward when it lands (%.2f m)" % [blow[0], reach])
 	var ground := 10.0
 	warrior.ground_height = func(_p: Vector3) -> float: return ground
 	warrior.snap_to_ground()
@@ -1096,6 +1128,57 @@ func test_animal_motion() -> void:
 		animal.queue_free()
 
 
+## Runs into trees, cacti and stones of every region from random sides. Nobody may end up inside, and
+## nobody may stay stuck.
+func test_obstacles() -> void:
+	var sampler := ChunkStreamer.Sampler.new(ChunkStreamer.WORLD_SIZE_KM)
+	var size := float(GameData.world().streaming.chunk_size_m)
+	var warrior: Node3D = load("res://characters/base_warrior.tscn").instantiate()
+	root.add_child(warrior)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	var kinds := {"stones": 0, "trunks": 0}
+	for region: String in GameData.world().region_order:
+		var center := sampler.region_center(region)
+		var home := Vector2i(floori(center.x / size), floori(center.z / size))
+		var obstacles := Obstacles.new()
+		var solids := []
+		for chunk: Vector2i in [home, home + Vector2i.RIGHT, home + Vector2i.DOWN, home + Vector2i.ONE]:
+			var cells := PlantScatter.scatter(sampler, chunk, size, true)
+			obstacles.set_chunk(chunk, cells)
+			for cell: Dictionary in cells:
+				solids.append_array(cell.solids)
+		warrior.slide = obstacles.slide
+		warrior.can_stand_at = func(at: Vector3) -> bool: return not obstacles.is_blocked(at)
+		var inside := 0
+		var stuck := 0
+		for i in mini(60, solids.size()):
+			var solid: Dictionary = solids[dice.randi_range(0, solids.size() - 1)]
+			kinds["trunks" if solid.hull.is_empty() else "stones"] += 1
+			var way := Vector2.from_angle(dice.randf() * TAU)
+			var from: Vector2 = solid.at - way * (solid.reach + 3.0)
+			warrior.global_position = obstacles.slide(Vector3(from.x, 0, from.y))
+			if obstacles.is_blocked(warrior.global_position):
+				continue # A gap too small to stand in.
+			# Aims a little past the middle, as a player does, at the speed of a charge.
+			var aim := Vector3(way.x, 0, way.y).rotated(Vector3.UP, 0.12)
+			for step in 90:
+				warrior._step(aim * 14.0 / 60.0)
+				var at := Vector2(warrior.global_position.x, warrior.global_position.z)
+				for other in obstacles._around(at, 0.0):
+					if Geometry2D.is_point_in_polygon(at, other.hull) if not other.hull.is_empty() else at.distance_to(other.at) < other.reach:
+						inside += 1
+			var before := warrior.global_position
+			for step in 30:
+				warrior._step(Vector3(-way.x, 0, -way.y) * 5.0 / 60.0)
+			if warrior.global_position.distance_to(before) < 0.5:
+				stuck += 1
+		check(inside == 0, "%s: nobody walks into a tree or stone (%d steps inside)" % [region, inside])
+		check(stuck == 0, "%s: nobody sticks to one (%d stuck)" % [region, stuck])
+	check(kinds.stones > 20 and kinds.trunks > 20, "both stones and trunks were tried %s" % kinds)
+	warrior.queue_free()
+
+
 ## A hunt in the real world scene: wolves notice the player, run up, spread out, bite when their jaws
 ## close, give up when it gets away, and pay out once beaten.
 func test_hunt() -> void:
@@ -1454,7 +1537,7 @@ func test_graphics() -> void:
 
 func test_onboarding() -> void:
 	var regions := {}
-	for i in 24:
+	for i in 60:
 		var flow := Onboarding.new(FixedAuth.new({"ok": true, "account_id": "new_%d" % i}))
 		check_error(flow.choose_starter("raccoon"), "wrong_step")
 		check((await flow.login()).ok and flow.step == Onboarding.Step.NAME, "login leads to naming")
@@ -1470,9 +1553,10 @@ func test_onboarding() -> void:
 		check(resumed.step == Onboarding.Step.STARTER and resumed.profile.starter_region == region, "region cannot be rerolled")
 		check_error(resumed.choose_starter("polar_bear"), "invalid_starter")
 		var starter: String = resumed.starter_options()[0]
-		check(GameData.warrior(starter).primary_biome == region, "native starter is offered first")
+		var natives := GameData.warriors().filter(func(entry: Dictionary) -> bool: return entry.primary_biome == region and entry.rarity == "common")
+		check(natives.is_empty() or GameData.warrior(starter).primary_biome == region, "native starter is offered first")
 		check(resumed.choose_starter(starter).ok and resumed.profile.owned_warriors.has(starter), "starter joins the roster")
 		check_error(resumed.choose_starter(starter), "wrong_step")
-	check(regions.size() == 2 and regions.has("jungle") and regions.has("snow"), "both starter regions occur")
+	check(regions.size() == GameData.world().region_order.size(), "a new player can land in any region")
 	var offline := Onboarding.new(FixedAuth.new({"ok": false, "error": "offline"}))
 	check_error(await offline.login(), "offline")

@@ -5,9 +5,28 @@ extends RefCounted
 const GameData := preload("res://systems/game_data.gd")
 const SCHEMA_VERSION := 1
 
-static var save_dir := "user://saves"
+static var save_dir := home().path_join("saves")
 ## The signed-in player's profile, shared by every scene.
 static var current: Dictionary = {}
+
+
+## Where this player's files are kept. To try the game with two players on one PC, start it a second
+## time with "-- --player=2": that window gets files of its own. Release apps ignore this.
+static func home() -> String:
+	if OS.is_debug_build():
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--player="):
+				var folder := "user://player%d" % argument.get_slice("=", 1).to_int()
+				DirAccess.make_dir_recursive_absolute(folder)
+				return folder
+	return "user://"
+
+
+## A profile that came from the server.
+static func from_json(data: Dictionary, account_id: String) -> Dictionary:
+	var profile := _merge_defaults(_restore_ints(data), new_profile(account_id))
+	profile.account_id = account_id
+	return profile
 
 
 static func new_profile(account_id: String) -> Dictionary:
