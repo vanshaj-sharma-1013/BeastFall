@@ -146,6 +146,7 @@ func _add(from: StreamPeerBuffer) -> void:
 		leader.is_mirror = true
 		leader.health.free()
 		leader.health = health
+		health.for_show = true # The friend's phone says whom it hits.
 		node = leader
 		add_child(node)
 		_leaders[group] = leader.warrior_id
@@ -182,6 +183,8 @@ func _do(id: int, actor: Dictionary, move: Dictionary) -> void:
 		actor.node.act(move.move, move.hits_in)
 	elif actor.leader.has_move(move.move):
 		actor.leader.play_combat(move.move, move.hits_in, move.rate)
+		if move.slot > 0:
+			combat.copy(actor.leader, move.slot, move.move)
 	if falls: # It lies there for a moment. The animal then removes itself.
 		actor.health.current_hp = 0.0
 		_forget(id)

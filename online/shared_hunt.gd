@@ -99,7 +99,7 @@ func update_visitor(id: int, state: Dictionary) -> void:
 	fighter.health.set_ratio(state.hp)
 	fighter.away = state.away
 	visitor.heard_at = Time.get_ticks_msec()
-	visitor.biome = streamer.sampler.biome_at(state.at.x, state.at.z)
+	visitor.biome = streamer.biome_at(state.at)
 	if fighter not in hunt.fighters:
 		hunt.fighters.append(fighter)
 
@@ -141,7 +141,7 @@ func on_blow(id: int, animal: int, blow: Dictionary) -> void:
 
 ## Animals stay where at least one of the players can get at them.
 func can_stand_at(pos: Vector3) -> bool:
-	var biome := streamer.sampler.biome_at(pos.x, pos.z)
+	var biome := streamer.biome_at(pos)
 	return (biome in open_regions or _visitors.values().any(func(visitor: Dictionary) -> bool: return visitor.biome == biome)) \
 			and streamer.is_firm(pos) and not obstacles.is_blocked(pos) and not _far.is_blocked(pos)
 
@@ -202,7 +202,7 @@ func tick(delta: float, me: Dictionary) -> void:
 			visitor.fighter.away = true
 		hunters.append({"id": id, "at": visitor.fighter.node.global_position, "biome": visitor.biome, "level": visitor.level,
 				# The next region may be closed to this visitor.
-				"can_spawn_at": func(spot: Vector3) -> bool: return streamer.sampler.biome_at(spot.x, spot.z) == visitor.biome and can_stand_at(spot)})
+				"can_spawn_at": func(spot: Vector3) -> bool: return streamer.biome_at(spot) == visitor.biome and can_stand_at(spot)})
 	spawner.tick_shared(delta, hunters)
 
 
@@ -229,19 +229,19 @@ func _number(actor: Dictionary) -> int:
 	_next_id = _next_id % 65000 + 1
 	actor.shared_id = id
 	if actor.leader != null:
-		actor.leader.move_played.connect(func(move: String, hits_in: float, rate: float) -> void: _tell_act(id, move, hits_in, rate))
+		actor.leader.move_played.connect(func(move: String, hits_in: float, rate: float, slot: int) -> void: _tell_act(id, move, hits_in, rate, slot))
 	else:
 		actor.node.acted.connect(func(move: String, seconds: float) -> void: _tell_act(id, move, seconds, 1.0))
 	return id
 
 
-func _tell_act(animal: int, move: String, hits_in: float, rate: float) -> void:
+func _tell_act(animal: int, move: String, hits_in: float, rate: float, slot := 0) -> void:
 	for id: int in _visitors:
 		if _visitors[id].known.has(animal):
 			var out := Wire.message(Wire.ACT)
 			out.put_u32(Time.get_ticks_msec())
 			out.put_u16(animal)
-			Wire.put_move(out, move, hits_in, rate)
+			Wire.put_move(out, move, hits_in, rate, slot)
 			tell.emit(id, out, true)
 			if move in ["die", "ko"]:
 				_visitors[id].known.erase(animal)

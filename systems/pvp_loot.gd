@@ -1,79 +1,29 @@
-extends Node
-## Proximity PvP prompts and loot. Player positions come from whatever network layer is
-## plugged in. In production, resolve_loot() must run on the server.
-
-signal opponent_in_range(player_id: String, distance_m: float)
-signal opponent_left_range(player_id: String)
-signal duel_requested(player_id: String)
-signal duel_started(player_id: String)
-signal duel_declined(player_id: String, reason: String)
+extends RefCounted
+## What changes hands after a duel (online/duel.gd): 1 to 3 kinds of things the loser drops. The loser's
+## phone picks them with drop(), and the winner's phone adds them with pick_up().
+## Only unconverted shards, coins, meat and potions are ever read here: owned warriors and converted
+## shards are not in the pool and cannot be added to it through JSON.
 
 const GameData := preload("res://systems/game_data.gd")
 const ShardUnlock := preload("res://systems/shard_unlock.gd")
 
-var _in_range: Dictionary = {}
-var _cooldown_until: Dictionary = {}
-var _pending: Dictionary = {}
+
+## How clear a win was, a key of pvp.outcomes: by the share of health the winner's squad has left.
+static func outcome(winner_share: float) -> String:
+	var rules: Dictionary = GameData.economy().pvp.outcome_by_health_left
+	if winner_share < float(rules.close_below):
+		return "close"
+	return "decisive" if winner_share >= float(rules.decisive_from) else "standard"
 
 
-## `others` maps player_id -> Vector3. Prompts once per approach, not every frame.
-func update_nearby(player_pos: Vector3, others: Dictionary, now: float) -> void:
+## Takes 1 to 3 kinds of things away from the loser. Returns them: [{"type", "id", "amount"}].
+static func drop(loser: Dictionary, how: String, rng: RandomNumberGenerator) -> Array[Dictionary]:
 	var rules: Dictionary = GameData.economy().pvp
-	for id: String in _in_range.keys():
-		if not others.has(id) or player_pos.distance_to(others[id]) > rules.pvp_detection_radius_m:
-			_in_range.erase(id)
-			_pending.erase(id)
-			opponent_left_range.emit(id)
-	for id: String in others:
-		var distance := player_pos.distance_to(others[id])
-		if _in_range.has(id) or distance > rules.pvp_detection_radius_m or now < _cooldown_until.get(id, 0.0):
-			continue
-		_in_range[id] = true
-		opponent_in_range.emit(id, distance)
-	for id: String in _pending.keys():
-		if now >= _pending[id]:
-			decline_duel(id, now, "timeout")
-
-
-func request_duel(player_id: String, now: float) -> Dictionary:
-	if not _in_range.has(player_id):
-		return GameData.fail("out_of_range")
-	if now < _cooldown_until.get(player_id, 0.0):
-		return GameData.fail("cooldown")
-	if _pending.has(player_id):
-		return GameData.fail("already_requested")
-	_pending[player_id] = now + GameData.economy().pvp.request_timeout_s
-	duel_requested.emit(player_id)
-	return GameData.ok()
-
-
-func accept_duel(player_id: String) -> Dictionary:
-	if not _pending.erase(player_id):
-		return GameData.fail("no_pending_request")
-	duel_started.emit(player_id)
-	return GameData.ok()
-
-
-func decline_duel(player_id: String, now: float, reason := "declined") -> void:
-	_pending.erase(player_id)
-	_cooldown_until[player_id] = now + GameData.economy().pvp.decline_cooldown_s
-	duel_declined.emit(player_id, reason)
-
-
-## Moves 1-3 random items from loser to winner. `outcome` is a key of pvp.outcomes.
-## Only unconverted shards, coins, meat and potions are ever read here: owned warriors
-## and converted shards are not in the pool and cannot be added to it through JSON.
-static func resolve_loot(winner: Dictionary, loser: Dictionary, outcome: String, rng: RandomNumberGenerator) -> Dictionary:
-	var rules: Dictionary = GameData.economy().pvp
-	if not rules.outcomes.has(outcome):
-		return GameData.fail("unknown_outcome")
-	if winner.account_id == loser.account_id:
-		return GameData.fail("same_player")
 	var pool := {}
 	for type: String in rules.loot_pool:
 		if not _droppable(loser, type).is_empty():
 			pool[type] = rules.loot_pool[type].weight
-	var item_count := int(GameData.pick_weighted(rules.outcomes[outcome].item_count_weights, rng))
+	var item_count := int(GameData.pick_weighted(rules.outcomes[how].item_count_weights, rng))
 	var items: Array[Dictionary] = []
 	while items.size() < item_count and not pool.is_empty():
 		var type := GameData.pick_weighted(pool, rng)
@@ -82,11 +32,42 @@ static func resolve_loot(winner: Dictionary, loser: Dictionary, outcome: String,
 		pool.erase(type)
 		var ids := _droppable(loser, type)
 		var id: String = ids[rng.randi_range(0, ids.size() - 1)]
-		var amount := _roll_amount(_balance(loser, type, id), rules.loot_pool[type].fraction, rng)
+		var amount := _roll_amount(_balance(loser, type, id), rules.loot_pool[type], rng)
 		_add(loser, type, id, -amount)
-		_add(winner, type, id, amount)
 		items.append({"type": type, "id": id, "amount": amount})
-	return GameData.ok({"items": items})
+	return items
+
+
+## Gives the winner what another phone says was dropped, as far as the rules allow it. Returns what they got.
+static func pick_up(winner: Dictionary, items: Array) -> Array[Dictionary]:
+	var pool: Dictionary = GameData.economy().pvp.loot_pool
+	var got: Array[Dictionary] = []
+	for item: Dictionary in items:
+		if pool.has(item.type) and item.id in _ids(winner, item.type) and not got.any(func(before: Dictionary) -> bool: return before.type == item.type):
+			var amount := clampi(int(item.amount), 0, int(pool[item.type].most))
+			if amount > 0:
+				_add(winner, item.type, item.id, amount)
+				got.append({"type": item.type, "id": item.id, "amount": amount})
+	return got
+
+
+## Such as "35 coins" or "3 Lynx shards".
+static func describe(item: Dictionary) -> String:
+	match item.type:
+		"shards":
+			return "%d %s shards" % [item.amount, GameData.warrior(item.id).display_name]
+		"potions":
+			return "%d %s potion%s" % [item.amount, item.id, "" if item.amount == 1 else "s"]
+	return "%d %s" % [item.amount, item.id]
+
+
+static func _ids(profile: Dictionary, type: String) -> Array:
+	match type:
+		"shards":
+			return GameData.warriors().map(func(entry: Dictionary) -> String: return entry.id)
+		"potions":
+			return profile.potions.keys()
+	return [type] if type in ["coins", "meat"] else []
 
 
 static func _max_fraction(fraction: Dictionary) -> float:
@@ -95,30 +76,22 @@ static func _max_fraction(fraction: Dictionary) -> float:
 
 ## Ids of this loot type the loser holds enough of to lose at least one unit.
 static func _droppable(profile: Dictionary, type: String) -> Array[String]:
-	var candidates: Array = []
-	match type:
-		"shards":
-			candidates = profile.shards.unconverted.keys()
-		"potions":
-			candidates = profile.potions.keys()
-		"coins", "meat":
-			candidates = [type]
-	var fraction: Dictionary = GameData.economy().pvp.loot_pool[type].fraction
+	var rules: Dictionary = GameData.economy().pvp.loot_pool[type]
 	var ids: Array[String] = []
-	for id: String in candidates:
-		if _drop_ceiling(_balance(profile, type, id), fraction) >= 1:
+	for id: String in _ids(profile, type):
+		if _drop_ceiling(_balance(profile, type, id), rules) >= 1:
 			ids.append(id)
 	return ids
 
 
 ## Most units that may drop. Always leaves the loser at least one.
-static func _drop_ceiling(balance: int, fraction: Dictionary) -> int:
-	return mini(floori(balance * _max_fraction(fraction)), balance - 1)
+static func _drop_ceiling(balance: int, rules: Dictionary) -> int:
+	return mini(int(rules.most), mini(floori(balance * _max_fraction(rules.fraction)), balance - 1))
 
 
-static func _roll_amount(balance: int, fraction: Dictionary, rng: RandomNumberGenerator) -> int:
-	var rolled := floori(balance * rng.randf_range(fraction.min, _max_fraction(fraction)))
-	return clampi(rolled, 1, _drop_ceiling(balance, fraction))
+static func _roll_amount(balance: int, rules: Dictionary, rng: RandomNumberGenerator) -> int:
+	var rolled := floori(balance * rng.randf_range(rules.fraction.min, _max_fraction(rules.fraction)))
+	return clampi(rolled, 1, _drop_ceiling(balance, rules))
 
 
 static func _balance(profile: Dictionary, type: String, id: String) -> int:

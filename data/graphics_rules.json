@@ -4,6 +4,7 @@
 		"high_from_gb": 7.0,
 		"when_unknown": "medium"
 	},
+	"haze_at_view_end": 2.5,
 	"steady_fps": {
 		"check_every_s": 2.0,
 		"lower_below": 0.9,
@@ -22,7 +23,7 @@
 			"shadow_distance_m": 0,
 			"shadow_map": 1024,
 			"glow": false,
-			"view_distance_m": 5000,
+			"view_distance_m": 8000,
 			"lod_radii_chunks": [
 				1,
 				2,
@@ -46,7 +47,7 @@
 			"shadow_distance_m": 45,
 			"shadow_map": 1024,
 			"glow": false,
-			"view_distance_m": 6500,
+			"view_distance_m": 11000,
 			"lod_radii_chunks": [
 				1,
 				2,
@@ -70,7 +71,7 @@
 			"shadow_distance_m": 75,
 			"shadow_map": 2048,
 			"glow": true,
-			"view_distance_m": 8000,
+			"view_distance_m": 15000,
 			"lod_radii_chunks": [
 				1,
 				3,

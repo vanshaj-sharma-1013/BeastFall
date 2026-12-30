@@ -7,6 +7,8 @@ signal said(text: String)
 signal entered(at: Vector3)
 ## The visit is over. See Worlds.GOODBYES for the reasons.
 signal ended(reason: String)
+## Something another player says to this phone's player, see Wire.to().
+signal told(id: int, message: StreamPeerBuffer)
 
 const GameData := preload("res://systems/game_data.gd")
 const Session := preload("res://online/session.gd")
@@ -29,6 +31,8 @@ var herd := Herd.new()
 var others := Others.new()
 var room := Room.new()
 var host_name := ""
+## This phone's player has this number here.
+var number := -1
 
 var _is_in := false
 var _is_welcome := false
@@ -70,6 +74,12 @@ func _process(_delta: float) -> void:
 		room.reconnect(0.0)
 
 
+## Something for one of the others from this phone's player.
+func tell(id: int, message: StreamPeerBuffer) -> void:
+	if _is_welcome:
+		room.send(Wire.to(id, message), Wire.HOST, true)
+
+
 ## While the phone is asleep it hears nothing, and that is not the friend's fault.
 func set_asleep(asleep: bool) -> void:
 	room.set_asleep(asleep)
@@ -100,7 +110,7 @@ func _on_message(from: StreamPeerBuffer) -> void:
 		Wire.SNAPSHOT:
 			var at := Vector3.INF
 			for i in from.get_u8() if from.get_available_bytes() > 0 else 0:
-				var person := _get_person(from)
+				var person := _get_place(from)
 				if not person.is_empty():
 					others.heard(person.id, person.time, person.state)
 					if person.id == Wire.HOST:
@@ -109,15 +119,19 @@ func _on_message(from: StreamPeerBuffer) -> void:
 				_is_in = true
 				entered.emit(at)
 		Wire.MOVE:
-			var person := _get_person(from)
+			var person := _get_place(from)
 			var move := Wire.get_move(from)
 			if not person.is_empty() and not move.is_empty():
 				others.heard(person.id, person.time, person.state, move)
 		Wire.ARRIVED:
+			var person := Wire.get_person(from)
+			if not person.is_empty():
+				others.add(person.id, person.name, person.level)
+				said.emit("%s is here." % person.name)
+		Wire.TO:
 			if from.get_available_bytes() > 2:
-				var id := from.get_u16()
-				others.add(id, Wire.get_text(from, 200).left(24))
-				said.emit("%s is here." % others.name_of(id))
+				var who := from.get_u16()
+				told.emit(who, Wire.open(from.get_data(from.get_available_bytes())[1]))
 		Wire.LEFT:
 			var id := from.get_u16() if from.get_available_bytes() >= 2 else 0
 			if id != Wire.HOST and others.has(id):
@@ -130,17 +144,18 @@ func _on_welcome(from: StreamPeerBuffer) -> void:
 	_is_welcome = true
 	herd.clear()
 	others.clear()
-	others.add(Wire.HOST, host_name)
-	if from.get_available_bytes() < 3:
+	if from.get_available_bytes() < 6:
 		return
 	from.get_u16()
+	number = from.get_u16()
+	others.add(Wire.HOST, host_name, from.get_u8())
 	for i in from.get_u8():
-		if from.get_available_bytes() > 2:
-			var id := from.get_u16()
-			others.add(id, Wire.get_text(from, 200).left(24))
+		var person := Wire.get_person(from)
+		if not person.is_empty():
+			others.add(person.id, person.name, person.level)
 
 
-static func _get_person(from: StreamPeerBuffer) -> Dictionary:
+static func _get_place(from: StreamPeerBuffer) -> Dictionary:
 	if from.get_available_bytes() < 6 + Wire.STATE_BYTES:
 		return {}
 	var person := {"id": from.get_u16(), "time": from.get_u32(), "state": Wire.get_state(from)}
@@ -166,10 +181,10 @@ func _tell_state() -> void:
 	room.send(_own_state(Wire.STATE))
 
 
-func _tell_move(move: String, hits_in: float, rate: float) -> void:
+func _tell_move(move: String, hits_in: float, rate: float, slot: int) -> void:
 	if _is_welcome and _is_in:
 		var out := _own_state(Wire.MOVE)
-		Wire.put_move(out, move, hits_in, rate)
+		Wire.put_move(out, move, hits_in, rate, slot)
 		room.send(out, Wire.HOST, true)
 
 

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { apiAddress, apiProblem, databaseProblem, roomProblem, setApiAddress } from './src/checks.js';
+import { apiAddress, apiProblem, databaseProblem, googleProblem, roomProblem, setApiAddress } from './src/checks.js';
 import { readConfig, saveSettings } from './src/env.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -96,14 +96,17 @@ try {
 
   step('Trying it out');
   console.log('A new address can need a few minutes.');
-  for (const [what, check] of [['Live rooms', () => roomProblem(rooms, secret)], ['API', () => apiProblem(site)]]) {
-    const trouble = await patiently(check);
+  const google = `${site}/auth/google/callback`;
+  const parts = [['Live rooms', () => roomProblem(rooms, secret), true], ['API', () => apiProblem(site), true]];
+  if (config.googleId && config.googleSecret) parts.push(['Google login', () => googleProblem({ clientId: config.googleId, clientSecret: config.googleSecret, redirectUri: google }), false]);
+  for (const [what, check, needsTime] of parts) {
+    const trouble = await (needsTime ? patiently(check) : check());
     console.log(`${what}: ${trouble ? `PROBLEM. ${trouble}` : 'OK'}`);
     if (trouble) process.exitCode = 1;
   }
   console.log(process.exitCode ? '\nPublished, but not everything works yet. "npm run check" looks again.' : `\nDone. The game is online at ${site}`);
   if (isNew) console.log('This address is new, so export the game again and install it on the phones.');
-  console.log(`For Google login, this is the "authorised redirect URI": ${site}/auth/google/callback`);
+  console.log(`For Google login, this is the "authorised redirect URI": ${google}`);
 } catch (error) {
   console.error(`\n${error.message}\n`);
   process.exitCode = 1;

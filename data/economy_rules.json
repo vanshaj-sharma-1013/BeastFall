@@ -65,6 +65,10 @@
 			"members_grant_normal_rewards": false
 		}
 	},
+	"healing": {
+		"_about": "A fight counts as over this long after the last enemy lost interest or fell. Until then nobody is healed on the Squad screen. The time stands still while a menu is open.",
+		"calm_after_fight_s": 5
+	},
 	"meat": {
 		"buy_price": 20,
 		"sell_price": 10,
@@ -107,13 +111,23 @@
 		"currency_stub_enabled": false
 	},
 	"pvp": {
-		"pvp_detection_radius_m": 50.0,
+		"_about": "Duels between players in the same world. They fight where they stand when they are within near_m of each other; otherwise the one who asked goes to the other. Nobody leaves the ring before it is over. The loser drops 1 to 3 kinds of things from loot_pool: a share of what they have, and never more than \"most\". How many kinds goes by the health the winner has left, see outcome_by_health_left.",
+		"near_m": 22,
 		"decline_cooldown_s": 60,
 		"request_timeout_s": 20,
+		"gather_timeout_s": 45,
+		"countdown_s": 3,
+		"time_limit_s": 240,
+		"ring_radius_m": 26,
+		"outcome_by_health_left": {
+			"close_below": 0.3,
+			"decisive_from": 0.65
+		},
 		"hard_max_fraction": 0.5,
 		"loot_pool": {
 			"shards": {
 				"weight": 30,
+				"most": 25,
 				"fraction": {
 					"min": 0.15,
 					"max": 0.25
@@ -121,6 +135,7 @@
 			},
 			"coins": {
 				"weight": 40,
+				"most": 3000,
 				"fraction": {
 					"min": 0.1,
 					"max": 0.2
@@ -128,6 +143,7 @@
 			},
 			"meat": {
 				"weight": 20,
+				"most": 40,
 				"fraction": {
 					"min": 0.15,
 					"max": 0.3
@@ -135,6 +151,7 @@
 			},
 			"potions": {
 				"weight": 10,
+				"most": 3,
 				"fraction": {
 					"min": 0.15,
 					"max": 0.34

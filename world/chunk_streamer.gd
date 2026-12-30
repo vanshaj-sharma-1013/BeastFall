@@ -12,21 +12,23 @@ signal plants_changed(coord: Vector2i, cells: Array)
 
 const GameData := preload("res://systems/game_data.gd")
 const PlantScatter := preload("res://world/plant_scatter.gd")
+const Clearings := preload("res://world/clearings.gd")
 const TERRAIN_SHADER := preload("res://world/biome_terrain.gdshader")
 const HEIGHTMAP_PATH := "res://world/heightmap_30km.png"
 const BIOME_MASK_PATH := "res://world/biome_mask_30km.png"
 const WEIGHTS_PATH := "res://world/ground_weights_30km.png"
 const PLANTS_PATH := "res://world/plants_30km.png"
 const GROUND_COLOR_PATH := "res://world/ground_color_30km.png"
-const WORLD_SIZE_KM := 6.0
+const WORLD_SIZE_KM := 30.0
 
-## Edge length of the island. 6 km keeps development fast; set to 30 for the full world.
+## Edge length of the island's pictures.
 @export_range(1.0, 30.0, 0.5) var world_size_km := WORLD_SIZE_KM
 @export var target: Node3D
 
 
 ## Answers height, biome and planting questions for any point. Read-only after creation, so
-## worker threads can share it. Uses the PNG maps when present and noise otherwise.
+## worker threads can share it. Uses the PNG maps when present and noise otherwise. A pixel of the maps is
+## 15 to 30 metres wide, so everything smaller is added here: see "ground_detail" in data/world_rules.json.
 class Sampler:
 	extends RefCounted
 
@@ -35,6 +37,7 @@ class Sampler:
 	var sea_y: float
 	var cell_m: float
 	var biomes: Array = []
+	var clearings: Clearings
 
 	var _centers: Array[Vector2] = []
 	var _base: Array[float] = []
@@ -42,9 +45,16 @@ class Sampler:
 	var _mask_colors: Array[Color] = []
 	var _mask_lookup: Dictionary = {}
 	var _noise := FastNoiseLite.new()
-	var _heights := PackedByteArray() # 16-bit little-endian, row by row.
+	## Three bytes a pixel, row by row: 16-bit little-endian height, and how bumpy the ground is.
+	var _heights := PackedByteArray()
 	var _height_side := 0
 	var _height_scale := 0.0
+	var _bumps := FastNoiseLite.new()
+	var _bump_scale := 0.0
+	var _drift := FastNoiseLite.new()
+	var _drift_m := 0.0
+	var _clumps := FastNoiseLite.new()
+	var _clump_strength := 0.0
 	var _mask: Image
 	var _weights: Image
 	var _plants: Image
@@ -65,6 +75,18 @@ class Sampler:
 			var mask_color := Color(region.mask_color as String)
 			_mask_lookup[mask_color.to_rgba32()] = _mask_colors.size()
 			_mask_colors.append(mask_color)
+		clearings = Clearings.new(size_m)
+		var detail: Dictionary = world.ground_detail
+		_bump_scale = float(detail.bump_full_m) / 255.0
+		_drift_m = detail.border_wobble_m
+		_clump_strength = detail.clump_strength
+		for made: Array in [[_bumps, 11, detail.bump_size_m, 3], [_drift, 23, detail.border_wobble_size_m, 2], [_clumps, 37, detail.clump_size_m, 2]]:
+			var noise: FastNoiseLite = made[0]
+			noise.seed = made[1]
+			noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+			noise.frequency = 1.0 / float(made[2])
+			noise.fractal_octaves = made[3]
+			noise.fractal_gain = 0.42
 		_noise.seed = 7331
 		_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		_noise.frequency = 9.0
@@ -74,8 +96,8 @@ class Sampler:
 		_plants = _load_image(PLANTS_PATH)
 		var heightmap := _load_image(HEIGHTMAP_PATH)
 		if heightmap != null:
-			# Red is the low byte and green the high byte. An ordinary grey picture works too.
-			heightmap.convert(Image.FORMAT_RG8)
+			# Red is the low byte and green the high byte of the height.
+			heightmap.convert(Image.FORMAT_RGB8)
 			_heights = heightmap.get_data()
 			_height_side = heightmap.get_width()
 			_height_scale = max_height / 65535.0
@@ -104,7 +126,12 @@ class Sampler:
 		return best
 
 	func biome_at(x: float, z: float) -> String:
-		return biomes[biome_index(to_uv(x, z))]
+		var off := wobble(x, z)
+		return biomes[biome_index(to_uv(x + off.x, z + off.y))]
+
+	## Where the ground of a point is looked up, in metres from it. Borders between grounds wander with it.
+	func wobble(x: float, z: float) -> Vector2:
+		return Vector2(_drift.get_noise_2d(x, z), _drift.get_noise_2d(x + 5000.0, z - 5000.0)) * _drift_m
 
 	## Terrain height before it is snapped to the mesh grid.
 	func raw_height(x: float, z: float) -> float:
@@ -115,11 +142,14 @@ class Sampler:
 		var py := clampf((z / size_m + 0.5) * _height_side - 0.5, 0.0, last)
 		var x0 := int(px)
 		var y0 := int(py)
-		var at := (y0 * _height_side + x0) * 2
-		var below := at + _height_side * 2
-		var top := lerpf(_heights.decode_u16(at), _heights.decode_u16(at + 2), px - x0)
-		var bottom := lerpf(_heights.decode_u16(below), _heights.decode_u16(below + 2), px - x0)
-		return lerpf(top, bottom, py - y0) * _height_scale
+		var fx := px - x0
+		var fy := py - y0
+		var at := (y0 * _height_side + x0) * 3
+		var below := at + _height_side * 3
+		var top := lerpf(_heights.decode_u16(at), _heights.decode_u16(at + 3), fx)
+		var bottom := lerpf(_heights.decode_u16(below), _heights.decode_u16(below + 3), fx)
+		var rough := lerpf(lerpf(_heights[at + 2], _heights[at + 5], fx), lerpf(_heights[below + 2], _heights[below + 5], fx), fy)
+		return lerpf(top, bottom, fy) * _height_scale + _bumps.get_noise_2d(x, z) * rough * _bump_scale
 
 	## Height of the rendered surface at a point (nearest detail level).
 	func ground_height(x: float, z: float) -> float:
@@ -138,23 +168,36 @@ class Sampler:
 	func is_land(x: float, z: float) -> bool:
 		return ground_height(x, z) > sea_y
 
-	## Surface mix: r grass, g sand, b snow, a dirt. Lava is the only surface with no weight at all.
+	## Surface mix: r grass, g sand, b snow, a dirt. Ice is snow at six tenths, and lava has no weight at all.
 	func weights_at(x: float, z: float) -> Color:
-		var uv := to_uv(x, z)
+		return weights_near(x, z, wobble(x, z))
+
+	func weights_near(x: float, z: float, off: Vector2) -> Color:
+		var uv := to_uv(x + off.x, z + off.y)
 		if _weights != null:
-			return _pixel(_weights, uv)
+			return _blend(_weights, uv)
 		return [Color(1, 0, 0, 0), Color(0.2, 0, 0, 0.8), Color(0, 0, 1, 0), Color(0, 0, 0, 1), Color(0, 1, 0, 0)][biome_index(uv)]
 
 	func is_lava(x: float, z: float) -> bool:
 		var w := weights_at(x, z)
-		return w.r + w.g + w.b + w.a < 0.1
+		return w.r + w.g + w.b + w.a < 0.5
 
 	## How densely things grow: r trees, g grass, b rocks, a bushes.
 	func plants_at(x: float, z: float) -> Color:
-		var uv := to_uv(x, z)
+		var here := clearings.around(x, z)
+		return growing_at(x, z) if here.is_empty() else growing_at(x, z) * clearings.growth(here, x, z)
+
+	## The same without the trails, camps and other open places.
+	func growing_at(x: float, z: float) -> Color:
+		var density := Color(0.25, 0.5, 0.2, 0.3)
 		if _plants != null:
-			return _pixel(_plants, uv)
-		return Color(0.25, 0.5, 0.2, 0.3) if raw_height(x, z) > sea_y + 1.0 else Color(0, 0, 0, 0)
+			var off := wobble(x, z)
+			density = _blend(_plants, to_uv(x + off.x, z + off.y))
+		elif raw_height(x, z) <= sea_y + 1.0:
+			return Color(0, 0, 0, 0)
+		# Trees and bushes stand in groups, stones in others, and grass is thinner between.
+		var clump := _clumps.get_noise_2d(x, z) * _clump_strength
+		return Color(density.r * maxf(0.0, 1.0 + clump), density.g * (1.0 + minf(0.0, clump * 0.6)), density.b * maxf(0.0, 1.0 - clump), density.a * maxf(0.0, 1.0 + clump * 0.8))
 
 	func _made_up_height(uv: Vector2) -> float:
 		var p := _warp(uv)
@@ -186,6 +229,15 @@ class Sampler:
 				best_distance = distance
 		return best
 
+	## Between the four nearest pixels.
+	static func _blend(image: Image, uv: Vector2) -> Color:
+		var x := clampf(uv.x * image.get_width() - 0.5, 0.0, image.get_width() - 1.001)
+		var y := clampf(uv.y * image.get_height() - 0.5, 0.0, image.get_height() - 1.001)
+		var x0 := int(x)
+		var y0 := int(y)
+		return image.get_pixel(x0, y0).lerp(image.get_pixel(x0 + 1, y0), x - x0) \
+				.lerp(image.get_pixel(x0, y0 + 1).lerp(image.get_pixel(x0 + 1, y0 + 1), x - x0), y - y0)
+
 	static func _pixel(image: Image, uv: Vector2) -> Color:
 		return image.get_pixel(clampi(int(uv.x * image.get_width()), 0, image.get_width() - 1),
 				clampi(int(uv.y * image.get_height()), 0, image.get_height() - 1))
@@ -206,8 +258,16 @@ class Sampler:
 		return image
 
 
+## Squares of ground that are remembered at most.
+const KNOWN_MOST := 6000
+
 var sampler: Sampler
 var material: ShaderMaterial
+
+## Vector2i -> what is known about the ground between four corners of the finest mesh: their heights, the
+## sum of their ground weights, and the region. Whoever walks asks about the same few squares all the time.
+## Only for the main thread.
+var _known: Dictionary = {}
 
 var _chunk_size: float
 var _radii: Array
@@ -287,12 +347,49 @@ func chunk_coord(pos: Vector3) -> Vector2i:
 
 
 func ground_height(pos: Vector3) -> float:
-	return sampler.ground_height(pos.x, pos.z)
+	return _between(_square(pos), 0, pos)
 
 
 ## Ground that carries somebody: not lava, and no deeper under water than they can wade.
 func is_firm(pos: Vector3) -> bool:
-	return ground_height(pos) > sampler.sea_y - float(GameData.combat().movement.wade_depth_m) and not sampler.is_lava(pos.x, pos.z)
+	var square := _square(pos)
+	return _between(square, 4, pos) > 0.5 and _between(square, 0, pos) > sampler.sea_y - float(GameData.combat().movement.wade_depth_m)
+
+
+func biome_at(pos: Vector3) -> String:
+	return sampler.biomes[int(_square(pos)[8])]
+
+
+func _square(pos: Vector3) -> PackedFloat32Array:
+	var cell := Vector2i(floori(pos.x / sampler.cell_m), floori(pos.z / sampler.cell_m))
+	var known: Variant = _known.get(cell)
+	if known != null:
+		return known
+	if _known.size() >= KNOWN_MOST:
+		_known.clear()
+	var made := PackedFloat32Array()
+	var at := Vector2(cell) * sampler.cell_m
+	var next := at + Vector2.ONE * sampler.cell_m
+	for corner: Vector2 in [at, Vector2(next.x, at.y), Vector2(at.x, next.y), next]:
+		made.append(sampler.raw_height(corner.x, corner.y))
+	for corner: Vector2 in [at, Vector2(next.x, at.y), Vector2(at.x, next.y), next]:
+		var w := sampler.weights_at(corner.x, corner.y)
+		made.append(w.r + w.g + w.b + w.a)
+	var middle := (at + next) * 0.5
+	made.append(sampler.biomes.find(sampler.biome_at(middle.x, middle.y)))
+	_known[cell] = made
+	return made
+
+
+## Between four corners, along the two triangles that are drawn there.
+func _between(square: PackedFloat32Array, first: int, pos: Vector3) -> float:
+	var fx := fposmod(pos.x / sampler.cell_m, 1.0)
+	var fz := fposmod(pos.z / sampler.cell_m, 1.0)
+	if fx + fz <= 1.0:
+		var a := square[first]
+		return a + (square[first + 1] - a) * fx + (square[first + 2] - a) * fz
+	var d := square[first + 3]
+	return d + (square[first + 2] - d) * (1.0 - fx) + (square[first + 1] - d) * (1.0 - fz)
 
 
 ## Whether everything that grows in a chunk is loaded, and not just its trees from afar.
@@ -420,12 +517,20 @@ func _build_arrays(coord: Vector2i, lod: int) -> Array:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var worn := PackedVector2Array()
+	var offs := PackedVector2Array()
+	# Trails are a few metres wide: too narrow for the corners of the coarser levels.
+	var open := sampler.clearings.around(origin.x + 1.0, origin.y + 1.0) if lod == 0 else {}
 	for z in side:
 		for x in side:
 			var i := (z + 1) * padded + x + 1
+			var at := origin + Vector2(x, z) * step
 			vertices.append(Vector3(x * step, heights[i], z * step))
 			normals.append(Vector3(heights[i - 1] - heights[i + 1], 2.0 * step, heights[i - padded] - heights[i + padded]).normalized())
-			colors.append(sampler.weights_at(origin.x + x * step, origin.y + z * step))
+			var off := sampler.wobble(at.x, at.y)
+			offs.append(off)
+			colors.append(sampler.weights_near(at.x, at.y, off))
+			worn.append(Vector2.ZERO if open.is_empty() else Vector2(sampler.clearings.wear(open, at.x, at.y), 0.0))
 	# Skirts hide cracks between neighbouring detail levels.
 	for edge in 4:
 		for k in side:
@@ -433,12 +538,16 @@ func _build_arrays(coord: Vector2i, lod: int) -> Array:
 			vertices.append(vertices[top] + Vector3.DOWN * _skirt)
 			normals.append(normals[top])
 			colors.append(colors[top])
+			worn.append(worn[top])
+			offs.append(offs[top])
 
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = worn
+	arrays[Mesh.ARRAY_TEX_UV2] = offs
 	arrays[Mesh.ARRAY_INDEX] = _indices[lod]
 	return arrays
 

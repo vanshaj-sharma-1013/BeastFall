@@ -31,7 +31,8 @@ To let testers meet at once: `npm run open-map -- <hunter name>`, then log in ag
 ## Google login
 
 1. Google Cloud Console > Google Auth Platform > Clients > Create client > **Web application**.
-2. Under "Authorised redirect URIs", add the address that `npm run deploy` shows at the end.
+2. Under "Authorised redirect URIs", add the address that `npm run deploy` shows at the end. `npm run check` tells
+   whether Google knows it, and your client secret. A change there can take a few minutes.
    For the server on this PC, also add `http://localhost:8080/auth/google/callback`.
 3. Paste the client ID and the client secret into `.env`, and run `npm run deploy` again.
 
@@ -69,6 +70,10 @@ When one of them stops, everybody can still play alone, and the saves catch up l
 
 ## Good to know
 
+- When the API cannot start, `/health` says why in a word or two, and `npm run check` puts it into a sentence.
+  The full error is on Netlify under Logs > Functions > api.
+- Some packages that work on a PC do not load on Netlify (`ERR_REQUIRE_ESM`). That is why `package.json` holds
+  `cookie` at version 1, and why `npm test` runs with Netlify's limits. Run it after updating packages.
 - `.netlify/` in this folder remembers which site is yours. Without it, `npm run deploy` makes a new site with a
   new address, and every phone needs a new export.
 - If an account is used on two devices, the newest one wins and the other goes back to the login screen.

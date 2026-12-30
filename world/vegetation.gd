@@ -216,9 +216,14 @@ func _grow(cell: Vector2i) -> PackedFloat32Array:
 	var step := sampler.cell_m
 	var side := int(GRASS_CELL_M / step) + 1
 	var heights := PackedFloat32Array()
+	var thickness := PackedFloat32Array()
+	var offs := PackedVector2Array()
 	for z in side:
 		for x in side:
 			heights.append(sampler.raw_height(origin.x + x * step, origin.y + z * step))
+			offs.append(sampler.wobble(origin.x + x * step, origin.y + z * step))
+			thickness.append(sampler.growing_at(origin.x + x * step, origin.y + z * step).g)
+	var here := sampler.clearings.around(origin.x + 1.0, origin.y + 1.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell)
 	for i in int(GRASS_CELL_M * GRASS_CELL_M * float(_rules.grass_per_m2)):
@@ -227,14 +232,19 @@ func _grow(cell: Vector2i) -> PackedFloat32Array:
 		var chance := rng.randf()
 		var turn := rng.randf() * TAU
 		var size := rng.randf_range(0.72, 1.25)
-		var thick := sampler.plants_at(origin.x + x, origin.y + z).g
-		if chance >= thick:
-			continue
 		var gx := int(x / step)
 		var gz := int(z / step)
 		var fx := x / step - gx
 		var fz := z / step - gz
 		var at := gz * side + gx
+		var thick := lerpf(lerpf(thickness[at], thickness[at + 1], fx), lerpf(thickness[at + side], thickness[at + side + 1], fx), fz)
+		if chance >= thick:
+			continue
+		if not here.is_empty():
+			# Grass grows right up to the worn ground, trees keep further away.
+			thick *= 1.0 - smoothstep(sampler.clearings.EDGE_M - 1.4, sampler.clearings.EDGE_M + 0.4, sampler.clearings.wear(here, origin.x + x, origin.y + z))
+			if chance >= thick:
+				continue
 		var b := heights[at + 1]
 		var c := heights[at + side]
 		var dx: float
@@ -254,7 +264,7 @@ func _grow(cell: Vector2i) -> PackedFloat32Array:
 		right = (right - up * right.dot(up)).normalized() * size
 		var front := right.cross(up)
 		up *= size * (0.55 + 0.45 * thick)
-		floats.append_array([right.x, up.x, front.x, origin.x + x, right.y, up.y, front.y, y, right.z, up.z, front.z, origin.y + z, 1.0, 1.0, 1.0, 1.0, rng.randf(), rng.randf_range(0.82, 1.18), 0.0, 0.0])
+		floats.append_array([right.x, up.x, front.x, origin.x + x, right.y, up.y, front.y, y, right.z, up.z, front.z, origin.y + z, 1.0, 1.0, 1.0, 1.0, rng.randf(), rng.randf_range(0.82, 1.18), offs[at].x, offs[at].y])
 	return floats
 
 

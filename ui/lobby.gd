@@ -19,6 +19,7 @@ const LOGIN_SCENE := "res://ui/login_starter.tscn"
 const MENUS := {
 	"map": ["World Map", "res://ui/world_map.tscn"],
 	"squad": ["Squad", "res://ui/squad_builder.tscn"],
+	"warriors": ["Warriors", "res://ui/warrior_browser.tscn"],
 	"camp": ["Camp", "res://ui/shop_raid.tscn"],
 	"friends": ["Friends", "res://ui/friends.tscn"],
 }
@@ -192,6 +193,7 @@ func open_menu(menu: String) -> void:
 	if menu == "map":
 		var center: Array = GameData.world().regions.get(_profile.current_region, {}).get("center", [-1.0, -1.0])
 		_menu.player_uv = Vector2(center[0], center[1])
+		_menu.travel_text = "Start here"
 		_menu.travel_requested.connect(_travel_to)
 	elif menu == "friends" and _doorbell != null:
 		_menu.invites = _doorbell.invites
@@ -217,8 +219,10 @@ func close_menu() -> void:
 
 ## The world opens in the region that is picked on the map.
 func _travel_to(region: String) -> void:
-	_profile.current_region = region
 	close_menu()
+	_profile.current_region = region
+	_save()
+	_refresh()
 
 
 func _hunt() -> void:

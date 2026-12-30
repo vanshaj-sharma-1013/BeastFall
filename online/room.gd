@@ -24,6 +24,9 @@ const RETRY_S: Array[float] = [0.5, 1.5, 3.0, 6.0, 12.0, 30.0]
 const SOONEST_MS := 25
 ## With more than this still waiting to leave the phone, positions are skipped until it has caught up.
 const CLOGGED_BYTES := 16384
+## A phone may lose what reaches it together with a goodbye. So the last thing somebody says, such as who
+## won a duel, gets this head start.
+const HEAD_START_MS := 200
 ## Close code of the room's goodbye, and of a host's.
 const GOODBYE := 4000
 const PASSING_ERRORS := ["offline", "server_error", "too_many_requests"]
@@ -72,7 +75,10 @@ func send(message: StreamPeerBuffer, to := Wire.HOST, urgent := false) -> void:
 ## Tells the room itself to do something. Only the host can.
 func order(what: Dictionary) -> void:
 	if _is_open:
-		_socket.send_text(JSON.stringify(what))
+		var socket := _socket
+		_after_last_words(func() -> void:
+			if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+				socket.send_text(JSON.stringify(what)))
 
 
 ## Call it every frame.
@@ -110,6 +116,9 @@ func update() -> void:
 func set_asleep(asleep: bool) -> void:
 	_is_asleep = asleep
 	if asleep:
+		if _urgent and _is_open: # Nothing runs any more in a moment, so it waits here.
+			_send_outbox()
+			OS.delay_msec(HEAD_START_MS)
 		_hang_up()
 	else:
 		_tries = 0
@@ -137,10 +146,21 @@ func reconnect(after_s := -1.0) -> void:
 
 func _hang_up(code := 1000) -> void:
 	if _socket != null:
-		_socket.close(code)
+		var socket := _socket
+		_after_last_words(func() -> void: socket.close(code))
 	_socket = null
 	_is_open = false
 	_outbox.clear()
+
+
+## Sends what is still waiting and does the rest a moment later. Without anything urgent it does it at once.
+func _after_last_words(rest: Callable) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if _is_open and _urgent and not _outbox.is_empty():
+		_send_outbox()
+		tree.create_timer(HEAD_START_MS / 1000.0, true, false, true).timeout.connect(rest)
+	else:
+		rest.call()
 
 
 func _end(reason: String) -> void:
@@ -205,10 +225,15 @@ func _speak(now: int) -> void:
 		if _socket.get_current_outbound_buffered_amount() < CLOGGED_BYTES:
 			due.emit()
 			_urgent = true
-	if _socket == null or not _urgent or _outbox.is_empty() or now - _sent_at < SOONEST_MS:
+	if _socket != null and _urgent and now - _sent_at >= SOONEST_MS:
+		_send_outbox()
+
+
+func _send_outbox() -> void:
+	if _outbox.is_empty() or _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	_urgent = false
-	_sent_at = now
+	_sent_at = Time.get_ticks_msec()
 	if is_host:
 		var out := StreamPeerBuffer.new()
 		for to: int in _outbox:

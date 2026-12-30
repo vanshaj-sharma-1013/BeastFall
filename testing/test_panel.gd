@@ -6,7 +6,7 @@ extends CanvasLayer
 const TestPhase := preload("res://testing/test_phase.gd")
 const GameData := preload("res://systems/game_data.gd")
 const SaveManager := preload("res://systems/save_manager.gd")
-const FogMap := preload("res://systems/fog_of_war_map.gd")
+const IslandMap := preload("res://ui/island_map.gd")
 const GraphicsSettings := preload("res://systems/graphics_settings.gd")
 const Messages := preload("res://ui/messages.gd")
 const CAMERAS := {"Normal": Vector3.ZERO, "Close": Vector3(0, 1.9, 3.6), "Far": Vector3(0, 7, 15)}
@@ -22,7 +22,7 @@ var _look_area := Control.new()
 var _panel := PanelContainer.new()
 var _tabs := TabContainer.new()
 var _info := Messages.label("")
-var _map: FogMap
+var _map: IslandMap
 var _speed := 1.0
 var _slow := 1.0
 var _camera := Vector3.ZERO
@@ -262,22 +262,20 @@ func _fill_maps() -> void:
 			_refresh_map()))
 	_grid(list, 3, buttons)
 	list.add_child(Messages.label("Or tap the map to go right there.", true))
-	_map = FogMap.new()
+	_map = IslandMap.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.add_child(_map)
-	_map.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			var uv: Vector2 = (event.position - _map._map.position) / _map._map.size
-			if Rect2(0, 0, 1, 1).has_point(uv):
-				go_to(uv))
+	_map.pointed.connect(func(uv: Vector2) -> void:
+		if Rect2(0, 0, 1, 1).has_point(uv):
+			go_to(uv))
 
 
 func _refresh_map() -> void:
 	if _map != null and _map.is_visible_in_tree():
 		var sampler: RefCounted = _world._streamer.sampler
-		_map.show_profile(SaveManager.current, sampler, sampler.to_uv(_player.global_position.x, _player.global_position.z))
-		for badge: Button in _map._badges.values():
-			badge.hide() # The buttons above do the same without covering the map.
+		_map.show_regions(SaveManager.current.unlocked_regions)
+		_map.me = sampler.to_uv(_player.global_position.x, _player.global_position.z)
+		_map.queue_redraw()
 
 
 func _fill_animals(list: Control) -> void:

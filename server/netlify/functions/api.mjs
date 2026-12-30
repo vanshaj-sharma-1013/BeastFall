@@ -1,5 +1,6 @@
 // The API on Netlify. It is the same one that "npm start" runs on a PC (src/app.js).
 import { configFrom } from '../../src/config.js';
+import { reason } from '../../src/db.js';
 import { roomsAt } from '../../src/rooms.js';
 import { openApi } from '../../src/serve.js';
 
@@ -24,7 +25,8 @@ export default async (request, context) => {
   } catch (error) {
     opening = undefined;
     console.error(error);
-    return Response.json({ error: 'server_error' }, { status: 503 });
+    const why = reason(error); // "npm run check" passes this on. The error itself may hold secrets, so it stays in Netlify's log.
+    return Response.json({ error: 'server_error', why: why === 'other' ? `other: ${error?.name} ${error?.code ?? ''}`.trim() : why }, { status: 503 });
   }
 };
 

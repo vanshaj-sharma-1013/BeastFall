@@ -20,6 +20,8 @@ const Session := preload("res://online/session.gd")
 const Host := preload("res://online/host.gd")
 const Visit := preload("res://online/visit.gd")
 const Invites := preload("res://online/invites.gd")
+const Duel := preload("res://online/duel.gd")
+const Wire := preload("res://online/wire.gd")
 ## Why a visit ended.
 const GOODBYES := {
 	"": "You are back in your own world.",
@@ -40,6 +42,12 @@ var combat: Visit.Herd.CombatSystem
 var is_away := Callable()
 var host := Host.new()
 var invites := Invites.new()
+var duel := Duel.new()
+## The level of this phone's player, for the others.
+var level := 1:
+	set(value):
+		level = value
+		host.level = value
 ## Null while the player is at home and not on the way to anybody.
 var visit: Visit
 ## Where a visit gets its pass from, see Room.get_pass. Only tests set it.
@@ -52,6 +60,8 @@ var _home := Vector3.INF
 func _ready() -> void:
 	host.player = player
 	host.is_away = is_away
+	host.others.combat = combat
+	host.told.connect(duel.on_message)
 	host.said.connect(said.emit)
 	host.changed.connect(changed.emit)
 	host.alerted.connect(invites.on_event)
@@ -62,6 +72,16 @@ func _ready() -> void:
 	invites.go_wanted.connect(go)
 	invites.letting_in.connect(go_home)
 	add_child(invites)
+	duel.player = player
+	duel.others = others
+	duel.own_number = func() -> int: return visit.number if is_visiting() else Wire.HOST
+	duel.said.connect(said.emit)
+	duel.tell.connect(func(who: int, message: StreamPeerBuffer) -> void:
+		if is_visiting():
+			visit.tell(who, message)
+		else:
+			host.tell(who, message))
+	add_child(duel)
 	if Invites.destination.is_empty():
 		invites.look()
 	else:
@@ -84,14 +104,35 @@ func visitors() -> Array:
 	return host.visitors()
 
 
+func others() -> Host.Others:
+	return visit.others if is_visiting() else host.others
+
+
 ## The other players here, for the map and the compass.
 func hunters() -> Array:
-	return visit.others.hunters() if is_visiting() else host.others.hunters()
+	return others().hunters()
+
+
+## Everything about one of them, see Others.hunters(). {} when they are gone.
+func hunter(id: int) -> Dictionary:
+	for person: Dictionary in hunters():
+		if person.id == id:
+			return person
+	return {}
+
+
+## Sends a visitor home. They only come back after a new invite.
+func send_home(id: int) -> void:
+	var called := host.others.name_of(id)
+	var result := await Session.request(get_tree(), HTTPClient.METHOD_DELETE, "/visitors/%s" % host.code_of(id))
+	if not result.ok:
+		said.emit("%s could not be sent home. Try again." % called)
 
 
 ## Goes to a friend who said yes.
 func go(called: String) -> void:
 	set_out.emit()
+	duel.quit()
 	if visit != null:
 		_drop_visit()
 	visit = Visit.new()
@@ -100,6 +141,8 @@ func go(called: String) -> void:
 	visit.player = player
 	visit.is_away = is_away
 	visit.herd.combat = combat
+	visit.others.combat = combat
+	visit.told.connect(duel.on_message)
 	visit.herd.ground_height = player.ground_height
 	visit.said.connect(said.emit)
 	visit.entered.connect(_on_entered)
@@ -121,6 +164,7 @@ func _drop_visit() -> void:
 
 func go_home() -> void:
 	if visit != null:
+		duel.quit()
 		_on_ended("")
 
 
@@ -160,6 +204,7 @@ func _on_host_closed(reason: String) -> void:
 ## A phone in somebody's pocket cannot play. Hanging up tells the others at once.
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED]:
+		duel.quit()
 		host.room.set_asleep(what == NOTIFICATION_APPLICATION_PAUSED)
 		if visit != null:
 			visit.set_asleep(what == NOTIFICATION_APPLICATION_PAUSED)

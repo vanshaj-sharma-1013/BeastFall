@@ -11,6 +11,8 @@ signal status_added(status: String, seconds: float)
 const GameData := preload("res://systems/game_data.gd")
 const CombatMath := preload("res://systems/combat_math.gd")
 const GROUP := &"health"
+## The names of the two teams in a duel start with this.
+const DUEL := "duel"
 
 var max_hp := 1.0
 var current_hp := 1.0
@@ -28,6 +30,8 @@ var half_length := 0.45
 var can_be_hit := Callable()
 ## Summons deal extra damage to marked targets.
 var is_summon := false
+## Belongs to somebody who plays on another phone: their attacks are shown here, but hurt nobody.
+var for_show := false
 
 var _statuses: Dictionary = {} # name -> {"left": seconds, "value": float}
 var _dots: Array[Dictionary] = []
@@ -69,9 +73,9 @@ func half_width(direction: Vector3) -> float:
 	return lerpf(half_side, half_length, absf(body.global_basis.z.normalized().dot(flat.normalized())))
 
 
-## Whether `other` may hurt this: never itself, never a teammate.
+## Whether `other` may hurt this: never itself, never a teammate. Those in a duel only fight each other.
 func is_enemy_of(other: Node) -> bool:
-	return other != self and other != null and other.get("team") != team
+	return other != self and other != null and other.get("team") != team and team.begins_with(DUEL) == str(other.get("team")).begins_with(DUEL)
 
 
 ## `amount` is the damage before defense (attack x multiplier x type advantage).

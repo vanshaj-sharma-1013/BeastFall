@@ -1,0 +1,8 @@
+{
+	"zoom": {
+		"_about": "How close the camera is in the world, in percent. Pinching changes it between min and max; below 100 shows more of the world, above 100 brings the warrior closer.",
+		"default": 100,
+		"min": 55,
+		"max": 170
+	}
+}

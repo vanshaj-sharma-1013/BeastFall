@@ -14,8 +14,8 @@ const BODY_M := 1.9
 ## What the camera sees around the warrior, in metres, so that big moves stay in the picture.
 const VIEW_M := Vector2(3.4, 3.0)
 const VIEW_ANGLE := 26.0
-## Warriors stand a little sideways when they wait. This turns their chest to the player.
-const TURNED := 0.55
+## Warriors stand turned a little to the side, which shows more of them than straight on.
+const TURNED := 0.3
 ## Sharp enough on every phone, and no more work than a small phone can do.
 const MOST_PIXELS := 1000.0
 const TAP_SLIDE := 12.0
@@ -76,6 +76,7 @@ func show_warrior(id: String, level: int) -> void:
 		_warrior = WARRIOR_SCENE.instantiate()
 		_warrior.warrior_id = id
 		_warrior.level = level
+		_warrior.showcase = true # Stands with its own posture and small movements.
 		_warrior.can_stand_at = func(_at: Vector3) -> bool: return false # It stays on its spot whatever it does.
 		_turntable.add_child(_warrior)
 	elif id != warrior_id:

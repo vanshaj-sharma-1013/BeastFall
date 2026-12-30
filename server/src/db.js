@@ -51,11 +51,21 @@ export async function onceMore(run) {
   }
 }
 
+/** Why the database did not open, in a word that anybody may see: "settings", "address", "password", "network" or "other". */
+export function reason(error) {
+  const text = `${error?.name} ${error?.message ?? error}`;
+  if (/MONGODB_URI|MongoParseError/.test(text)) return 'settings';
+  if (/^query/.test(error?.syscall ?? '') || /ENOTFOUND|querySrv|queryTxt|EAI_AGAIN/i.test(text)) return 'address';
+  if ([18, 8000].includes(error?.code) || /auth/i.test(text)) return 'password';
+  if (/timed ?out|ServerSelection|MongoNetwork|ECONN|SSL|TLS/i.test(text)) return 'network';
+  return 'other';
+}
+
 /** Turns a connection error into something a person can act on. */
 export function explain(error) {
-  const text = String(error?.message ?? error);
-  if (/auth/i.test(text)) return 'The database user name or password is wrong. Check it under Atlas > Database Access.';
-  if (/ENOTFOUND|querySrv|EAI_AGAIN/i.test(text)) return 'The database address was not found. Check the connection string and your internet.';
-  if (/timed out|ServerSelection|ECONN|SSL|TLS/i.test(text)) return 'Atlas did not answer. Add 0.0.0.0/0 under Atlas > Network Access, so that Netlify and this PC may connect.';
-  return text;
+  return {
+    password: 'The database user name or password is wrong. Check it under Atlas > Database Access.',
+    address: 'The database address was not found. Check the connection string and your internet.',
+    network: 'Atlas did not answer. Add 0.0.0.0/0 under Atlas > Network Access, so that Netlify and this PC may connect.',
+  }[reason(error)] ?? String(error?.message ?? error);
 }

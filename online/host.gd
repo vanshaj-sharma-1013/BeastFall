@@ -8,6 +8,8 @@ signal said(text: String)
 signal changed
 ## News from the API, such as an invite: {"event", "code", "name", "level", ...}
 signal alerted(what: Dictionary)
+## Something a visitor says to this phone's player, see Wire.to().
+signal told(id: int, message: StreamPeerBuffer)
 ## The room is closed for good, see Room.closed.
 signal closed(reason: String)
 
@@ -22,6 +24,8 @@ const Warrior := preload("res://characters/base_warrior.gd")
 const SILENT_MS := 60000
 
 var player: Warrior
+## The level of this phone's player.
+var level := 1
 ## func() -> bool: the player is in a menu.
 var is_away := Callable()
 var hunt := SharedHunt.new()
@@ -61,6 +65,16 @@ func _process(_delta: float) -> void:
 ## Who is visiting: [{"code", "name", "level"}].
 func visitors() -> Array:
 	return _visitors.values().filter(func(visitor: Dictionary) -> bool: return visitor.ready)
+
+
+## What the API calls this visitor.
+func code_of(id: int) -> String:
+	return _visitors[id].code if _visitors.has(id) else ""
+
+
+## Something for one visitor from this phone's player.
+func tell(id: int, message: StreamPeerBuffer) -> void:
+	room.send(Wire.to(Wire.HOST, message), id, true)
 
 
 ## Closes the door while the player visits somebody else, and opens it again. The room stays connected
@@ -104,19 +118,23 @@ func _welcome(id: int) -> void:
 	var visitor: Dictionary = _visitors[id]
 	if not visitor.ready:
 		visitor.ready = true
-		others.add(id, visitor.name)
+		others.add(id, visitor.name, visitor.level)
 		hunt.add_visitor(id, visitor.level)
 		said.emit("%s is here." % visitor.name)
 		changed.emit()
-		_tell_the_rest(id, Wire.ARRIVED, visitor.name)
+		for other: int in _the_rest(id):
+			var news := Wire.message(Wire.ARRIVED)
+			Wire.put_person(news, id, visitor.name, visitor.level)
+			room.send(news, other)
 	hunt.forget_what_is_known(id)
 	var out := Wire.message(Wire.WELCOME)
 	out.put_u16(Wire.VERSION)
-	var rest := _ready_ones().filter(func(other: int) -> bool: return other != id)
+	out.put_u16(id)
+	out.put_u8(clampi(level, 1, 255))
+	var rest := _the_rest(id)
 	out.put_u8(rest.size())
 	for other: int in rest:
-		out.put_u16(other)
-		out.put_utf8_string(_visitors[other].name)
+		Wire.put_person(out, other, _visitors[other].name, _visitors[other].level)
 	room.send(out, id, true)
 
 
@@ -130,7 +148,10 @@ func _leave(id: int) -> void:
 		hunt.remove_visitor(id)
 		said.emit("%s left." % visitor.name)
 		changed.emit()
-		_tell_the_rest(id, Wire.LEFT)
+		for other: int in _the_rest(id):
+			var news := Wire.message(Wire.LEFT)
+			news.put_u16(id)
+			room.send(news, other)
 
 
 func _empty() -> void:
@@ -144,14 +165,8 @@ func _ready_ones() -> Array:
 	return _visitors.keys().filter(func(id: int) -> bool: return _visitors[id].ready)
 
 
-func _tell_the_rest(about: int, kind: int, called := "") -> void:
-	for id: int in _ready_ones():
-		if id != about:
-			var out := Wire.message(kind)
-			out.put_u16(about)
-			if not called.is_empty():
-				out.put_utf8_string(called)
-			room.send(out, id)
+func _the_rest(but: int) -> Array:
+	return _ready_ones().filter(func(id: int) -> bool: return id != but)
 
 
 func _on_message(id: int, from: StreamPeerBuffer) -> void:
@@ -167,6 +182,13 @@ func _on_message(id: int, from: StreamPeerBuffer) -> void:
 			_welcome(id)
 	elif not _visitors[id].ready:
 		return
+	elif kind == Wire.TO and from.get_available_bytes() > 2:
+		var who := from.get_u16()
+		var message := Wire.open(from.get_data(from.get_available_bytes())[1])
+		if who == Wire.HOST:
+			told.emit(id, message)
+		elif who in _the_rest(id):
+			room.send(Wire.to(id, message), who, true)
 	elif kind == Wire.BLOW and from.get_available_bytes() > 2:
 		var animal := from.get_u16()
 		var blow := Wire.get_blow(from)
@@ -184,21 +206,20 @@ func _on_message(id: int, from: StreamPeerBuffer) -> void:
 			_tell_move(id, time, state, move)
 
 
-func _tell_own_move(move: String, hits_in: float, rate: float) -> void:
+func _tell_own_move(move: String, hits_in: float, rate: float, slot: int) -> void:
 	if not _visitors.is_empty():
-		_tell_move(Wire.HOST, Time.get_ticks_msec(), _own_state(), {"move": move, "hits_in": hits_in, "rate": rate})
+		_tell_move(Wire.HOST, Time.get_ticks_msec(), _own_state(), {"move": move, "hits_in": hits_in, "rate": rate, "slot": slot})
 
 
 func _tell_move(who: int, time: int, state: Dictionary, move: Dictionary) -> void:
-	for id: int in _ready_ones():
-		if id != who:
-			var out := Wire.message(Wire.MOVE)
-			_put_person(out, who, time, state)
-			Wire.put_move(out, move.move, move.hits_in, move.rate)
-			room.send(out, id, true)
+	for id: int in _the_rest(who):
+		var out := Wire.message(Wire.MOVE)
+		_put_place(out, who, time, state)
+		Wire.put_move(out, move.move, move.hits_in, move.rate, move.slot)
+		room.send(out, id, true)
 
 
-static func _put_person(out: StreamPeerBuffer, who: int, time: int, state: Dictionary) -> void:
+static func _put_place(out: StreamPeerBuffer, who: int, time: int, state: Dictionary) -> void:
 	out.put_u16(who)
 	out.put_u32(time)
 	Wire.put_state(out, state)
@@ -222,8 +243,8 @@ func _tell_where_everybody_is() -> void:
 		var rest := here.filter(func(other: int) -> bool: return other != id and not others.latest(other).is_empty())
 		var out := Wire.message(Wire.SNAPSHOT)
 		out.put_u8(rest.size() + 1)
-		_put_person(out, Wire.HOST, now, own)
+		_put_place(out, Wire.HOST, now, own)
 		for other: int in rest:
-			_put_person(out, other, others.latest(other).time, others.latest(other).state)
+			_put_place(out, other, others.latest(other).time, others.latest(other).state)
 		room.send(out, id)
 	hunt.send_herds()

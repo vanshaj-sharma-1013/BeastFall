@@ -6,7 +6,7 @@ render_mode diffuse_lambert, specular_disabled;
 
 uniform sampler2D ground_color : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D rock : source_color, filter_linear_mipmap, repeat_enable;
-uniform float world_size = 6000.0;
+uniform float world_size = 30000.0;
 
 varying vec3 local;
 varying vec3 facing;

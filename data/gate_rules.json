@@ -1,0 +1,29 @@
+{
+	"_about": "Gates lead to a separate arena where one of the sixteen characters waits as an Elite Beast with its minions. The places are in gates.json, made by tools/art/7_fit_30km.py from the numbers here.",
+	"gates_per_rarity": {
+		"common": 6,
+		"rare": 4,
+		"epic": 2,
+		"legendary": 1
+	},
+	"far_from_camp_m": {
+		"common": [
+			450,
+			3600
+		],
+		"rare": [
+			1200,
+			4600
+		],
+		"epic": [
+			2200,
+			5200
+		],
+		"legendary": [
+			3000,
+			6500
+		]
+	},
+	"apart_m": 420,
+	"place_seed": 16
+}

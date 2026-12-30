@@ -1,6 +1,7 @@
 // Tries the parts of the server out. Every check says in plain words what is wrong, or nothing at all.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { connect, explain, prepare } from './db.js';
+import { googleLogin } from './google.js';
 import { signPass } from './pass.js';
 import { CALLER } from './rooms.js';
 
@@ -40,13 +41,41 @@ export async function roomProblem(address, secret) {
   return event ? 'They do not accept ROOMS_SECRET from .env. "npm run deploy" puts that right.' : 'They do not answer.';
 }
 
+/** Why the API on Netlify does not start, while this PC can open the database. */
+const FROM_NETLIFY = {
+  settings: 'Netlify does not have your settings. "npm run deploy" sends them.',
+  password: 'It reaches the database, but Atlas turns down the user name or password that Netlify has. "npm run deploy" sends the ones from .env again.',
+  address: 'It does not find the address of the database that Netlify has. "npm run deploy" sends the one from .env again.',
+  network: 'Atlas does not let Netlify in. Atlas > Network Access must list 0.0.0.0/0, and not only for some hours.',
+  unknown: 'It cannot start, and the version that is online cannot say why. "npm run deploy" publishes one that can.',
+};
+
+/** Whether Google knows the game, the address it sends players back to, and the client secret. Asks the way the API does. */
+export async function googleProblem(settings, fetchFn = fetch) {
+  const google = googleLogin(settings, fetchFn);
+  let to;
+  try {
+    const answer = await fetchFn(google.url('check', 'check'), { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    to = new URL(answer.headers.get('location') ?? '', 'https://accounts.google.com');
+  } catch {
+    return 'Google does not answer.';
+  }
+  const said = Buffer.from(to.searchParams.get('authError') ?? '', 'base64url').toString('latin1').match(/[a-z]+_[a-z_]+/)?.[0];
+  if (said === 'redirect_uri_mismatch') return `Google does not know the address of the game. Google Cloud Console > Google Auth Platform > Clients > your client > "Authorised redirect URIs": add ${settings.redirectUri}`;
+  if (said) return said === 'invalid_client' ? 'Google does not know GOOGLE_CLIENT_ID from .env.' : `Google says: ${said}.`;
+  // This login is made up, so Google always turns it down. But it looks at the client secret first.
+  const no = await google.identify('check', 'check').catch(({ message }) => message);
+  if (no.includes('invalid_client')) return 'Google does not accept GOOGLE_CLIENT_SECRET from .env. Make a new one under Google Cloud Console > Google Auth Platform > Clients > your client, paste it into .env, and run "npm run deploy".';
+  return no.startsWith('Google refused') ? '' : 'Google does not answer.';
+}
+
 /** The API answers only when it can open the database, and then it also tries the live rooms. */
-export async function apiProblem(address) {
+export async function apiProblem(address, fetchFn = fetch) {
   let answer;
   try {
-    answer = await fetch(`${address}/health`, { signal: AbortSignal.timeout(20_000) });
+    answer = await fetchFn(`${address}/health`, { signal: AbortSignal.timeout(20_000) });
     const health = await answer.json();
-    if (!health.ok) return 'It cannot open the database. Atlas > Network Access must list 0.0.0.0/0, so that Netlify may connect too.';
+    if (!health.ok) return FROM_NETLIFY[health.why] ?? (health.why ? `It cannot start (${health.why}). Netlify > Logs > Functions > api tells more.` : FROM_NETLIFY.unknown);
     return health.rooms ? '' : 'It cannot reach the live rooms.';
   } catch {
     return answer ? `Netlify answers with an error page (${answer.status}).` : 'It does not answer.';

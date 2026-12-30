@@ -60,6 +60,34 @@
 		"skirt_depth_m": 14.0,
 		"max_parallel_builds": 2
 	},
+	"ground_detail": {
+		"_about": "What the map pictures are too coarse for. Bumps: size, and height where the height map's blue channel is full. Borders between grounds wander by border_wobble_m. Plants stand in clumps: clump_strength 0 spreads them evenly.",
+		"bump_size_m": 78,
+		"bump_full_m": 8,
+		"border_wobble_m": 9,
+		"border_wobble_size_m": 58,
+		"clump_size_m": 46,
+		"clump_strength": 1.5
+	},
+	"clearings": {
+		"_about": "Open places, in metres from the middle (of a trail: from its line). Nothing grows within clear_m, and the ground is worn within worn_m.",
+		"camp": {
+			"clear_m": 30,
+			"worn_m": 9
+		},
+		"plot": {
+			"clear_m": 26,
+			"worn_m": 3
+		},
+		"gate": {
+			"clear_m": 17,
+			"worn_m": 6
+		},
+		"trail": {
+			"clear_m": 3.4,
+			"worn_m": 2.3
+		}
+	},
 	"plant_layers": {
 		"trees": {
 			"spacing_m": 7.0,
@@ -87,6 +115,7 @@
 	"regions": {
 		"jungle": {
 			"display_name": "Jungle",
+			"about": "Thick woods, old ruins and slow rivers. Good hunting for beginners.",
 			"center": [
 				0.3066,
 				0.4453
@@ -341,6 +370,7 @@
 		},
 		"mountains": {
 			"display_name": "Mountains",
+			"about": "Steep rock and high meadows. Rams, falcons and the dire wolves live here.",
 			"center": [
 				0.5996,
 				0.4316
@@ -521,6 +551,7 @@
 		},
 		"snow": {
 			"display_name": "Snow",
+			"about": "Frozen lakes and white hills. Owls and wolverines hunt here, and worse things.",
 			"center": [
 				0.6816,
 				0.1885
@@ -677,6 +708,7 @@
 		},
 		"lava_ash": {
 			"display_name": "Lava & Ash",
+			"about": "Black ash and rivers of fire. Only the strongest come back from here.",
 			"center": [
 				0.7715,
 				0.5469
@@ -801,6 +833,7 @@
 		},
 		"desert": {
 			"display_name": "Desert",
+			"about": "Dunes as far as the eye can see. Coyotes and painted dogs hunt in packs.",
 			"center": [
 				0.5049,
 				0.7402

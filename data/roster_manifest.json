@@ -55,6 +55,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_lynx",
 			"glb_path": "res://characters/models/lynx.glb",
+			"upright_deg": 5,
 			"clips": {
 				"ko": "ko_female"
 			},
@@ -76,6 +77,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_raccoon",
 			"glb_path": "res://characters/models/raccoon.glb",
+			"upright_deg": 6.5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -94,6 +96,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_owl",
 			"glb_path": "res://characters/models/barn_owl.glb",
+			"upright_deg": 3.5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -112,6 +115,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_coyote",
 			"glb_path": "res://characters/models/coyote.glb",
+			"upright_deg": 9.5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -130,6 +134,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_painted_dog",
 			"glb_path": "res://characters/models/painted_dog.glb",
+			"upright_deg": 5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -148,6 +153,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_wolverine",
 			"glb_path": "res://characters/models/wolverine.glb",
+			"upright_deg": 3,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -166,6 +172,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_gila",
 			"glb_path": "res://characters/models/gila_monster.glb",
+			"upright_deg": 6,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -184,6 +191,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_ram",
 			"glb_path": "res://characters/models/mountain_ram.glb",
+			"upright_deg": 8,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -202,6 +210,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_tiger",
 			"glb_path": "res://characters/models/bengal_tiger.glb",
+			"upright_deg": 5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",
@@ -238,6 +247,7 @@
 			"shards_required": 100,
 			"pack_species": "wild_falcon",
 			"glb_path": "res://characters/models/peregrine_falcon.glb",
+			"upright_deg": 3.5,
 			"sockets": {
 				"hand_r": "RightHand",
 				"hand_l": "LeftHand",

@@ -6,10 +6,19 @@ signal action_pressed(action: String)
 signal menu_requested(menu: String)
 signal look_dragged(relative: Vector2)
 signal prompt_answered(accepted: bool)
+## A quick tap on the world, not on a button. In screen coordinates.
+signal tapped(at: Vector2)
+## The player wants to end the fight that show_rival() shows.
+signal gave_up
+## Two fingers moved apart (above 1) or together (below 1), and let go again. See systems/view_zoom.gd.
+signal pinched(ratio: float)
+signal pinch_ended
 
 const Messages := preload("res://ui/messages.gd")
 const SquadList := preload("res://ui/squad_list.gd")
 const Question := preload("res://ui/question.gd")
+const InfoCard := preload("res://ui/info_card.gd")
+const Versus := preload("res://ui/versus.gd")
 const PAD := preload("res://ui/art/pad.svg")
 const PAD_PRESSED := preload("res://ui/art/pad_pressed.svg")
 const STICK := preload("res://ui/art/stick.svg")
@@ -20,8 +29,17 @@ const PAD_RADIUS := 46.0
 const PAD_TOUCH_RADIUS := 60.0
 ## The stick starts anywhere in this area of the bottom-left corner. Everywhere else, dragging looks around.
 const STICK_AREA := Vector2(340, 330)
+## Two fingers closer together than this do not zoom, because every small tremble would count.
+const PINCH_LEAST := 40.0
+## Two fingers that land this close together in time are a pinch, even if one of them is where the stick starts.
+const PINCH_TOGETHER_MS := 200
+## One notch of the mouse wheel, for trying the zoom on a PC.
+const WHEEL_ZOOM := 1.08
 ## A finger that pressed a button turns the view only after sliding this far.
 const PAD_SLIDE := 26.0
+## A finger that lifts again this soon without sliding has tapped on something in the world.
+const TAP_MS := 300
+const TAP_SLIDE := 14.0
 ## action -> [label, offset from the bottom-right corner]. Slot 1's label follows the warrior's type.
 ## The drawing on each button is ui/art/icons/<action>.svg.
 const PADS := {
@@ -45,6 +63,10 @@ var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
 var _look_fingers: Dictionary = {} # finger -> how far it must still slide before the view turns
 var _pad_fingers: Dictionary = {}
+## Fingers that touched the open view, and where they are. Two of them zoom.
+var _open_fingers: Dictionary = {}
+var _pinching := false
+var _stick_since := 0 # When the thumb landed on the stick, in milliseconds.
 var _warrior := ""
 var _card_fingers: Dictionary = {} # finger -> warrior whose card it is on
 var _squad := SquadList.new()
@@ -58,6 +80,13 @@ var _hp := ProgressBar.new()
 var _stamina := ProgressBar.new()
 var _stamina_fill := StyleBoxFlat.new()
 var _prompt := Question.new()
+## Whoever was tapped, and what the player can do about them.
+var card := InfoCard.new()
+var _versus := Versus.new()
+## The big word in the middle, such as the countdown to a duel.
+var _shout := Messages.label("")
+var _shout_left := 0.0
+var _taps: Dictionary = {} # finger -> [when it came down, where]
 var _invites: Label # The number on the Friends button.
 
 
@@ -123,8 +152,25 @@ func _ready() -> void:
 	menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
+	_shout.theme_type_variation = &"TitleLabel"
+	_shout.add_theme_font_size_override("font_size", 84)
+	_shout.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_shout.add_theme_constant_override("outline_size", 14)
+	_shout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shout)
+	_shout.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE)
+	_shout.anchor_right = 1.0
+	_shout.offset_top -= 70.0
+	_versus.left.connect(gave_up.emit)
+	add_child(_versus)
 	_prompt.answered.connect(prompt_answered.emit)
 	add_child(_prompt)
+	card.custom_minimum_size.x = 470.0
+	card.acted.connect(func(_action: Dictionary) -> void: card.hide())
+	add_child(card)
+	card.is_in_middle = true
+	card.set_anchors_preset(Control.PRESET_CENTER)
 	visibility_changed.connect(_release_all)
 	resized.connect(queue_redraw)
 
@@ -133,6 +179,8 @@ func _process(delta: float) -> void:
 	_log_left -= delta
 	if _log_left <= 0.0:
 		_log.text = ""
+	_shout_left -= delta
+	_shout.modulate.a = clampf(_shout_left * 3.0, 0.0, 1.0)
 
 
 func show_status(profile: Dictionary, warrior_name: String, hp: float, stamina: float, winded := false) -> void:
@@ -172,6 +220,21 @@ func notify(text: String) -> void:
 	_log_left = 4.0
 
 
+## A big word in the middle of the screen for a moment.
+func shout(text: String, seconds := 1.6) -> void:
+	_shout.text = text
+	_shout_left = seconds
+
+
+## Whom the player is fighting, see versus.gd.
+func show_rival(called: String, hp: float, standing: int, size_: int, note: String, out: String) -> void:
+	_versus.show_rival(called, hp, standing, size_, note, out)
+
+
+func hide_rival() -> void:
+	_versus.hide()
+
+
 ## How many invites wait for an answer.
 func show_invites(count: int) -> void:
 	Messages.set_count(_invites, count)
@@ -179,6 +242,7 @@ func show_invites(count: int) -> void:
 
 ## See Question.ask().
 func show_prompt(text: String, accept := "", dismiss := "Dismiss") -> void:
+	card.hide() # Both sit in the middle.
 	_prompt.ask(text, accept, dismiss)
 
 
@@ -193,7 +257,10 @@ func _pad_center(action: String) -> Vector2:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event is InputEventScreenTouch:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		pinched.emit(WHEEL_ZOOM if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / WHEEL_ZOOM)
+		pinch_ended.emit()
+	elif event is InputEventScreenTouch:
 		var position_ := (make_input_local(event) as InputEventScreenTouch).position
 		if event.pressed and not event.canceled:
 			_touch_down(event.index, position_)
@@ -201,10 +268,16 @@ func _input(event: InputEvent) -> void:
 			_touch_up(event.index, not event.canceled)
 	elif event is InputEventScreenDrag:
 		var local := make_input_local(event) as InputEventScreenDrag
+		if _taps.has(event.index) and local.position.distance_to(_taps[event.index][1]) > TAP_SLIDE:
+			_taps.erase(event.index)
 		if event.index == _stick_finger:
 			stick = ((local.position - _stick_origin) / STICK_RADIUS).limit_length()
 			queue_redraw()
+		elif _stick_finger == -1 and _open_fingers.size() >= 2 and _open_fingers.has(event.index): # Whoever walks looks around instead.
+			_pinch(event.index, local.position)
 		elif _look_fingers.has(event.index):
+			if _open_fingers.has(event.index):
+				_open_fingers[event.index] = local.position
 			if _look_fingers[event.index] > 0.0:
 				_look_fingers[event.index] -= local.relative.length()
 				if _look_fingers[event.index] <= 0.0:
@@ -215,6 +288,8 @@ func _input(event: InputEvent) -> void:
 
 func _touch_down(finger: int, at: Vector2) -> void:
 	_touch_up(finger) # In case the phone never told us it was lifted.
+	if [card, _prompt, _versus].any(func(panel: Control) -> bool: return panel.is_visible_in_tree() and panel.get_rect().has_point(at)):
+		return
 	var action := _pad_at(at)
 	if not action.is_empty():
 		_pad_fingers[finger] = action
@@ -229,9 +304,35 @@ func _touch_down(finger: int, at: Vector2) -> void:
 	elif _stick_finger == -1 and at.x < STICK_AREA.x and at.y > size.y - STICK_AREA.y:
 		_stick_finger = finger
 		_stick_origin = at
+		_stick_since = Time.get_ticks_msec()
+		_taps[finger] = [_stick_since, at]
 	else:
+		_taps[finger] = [Time.get_ticks_msec(), at]
+		if _stick_finger != -1 and stick.length() < 0.15 and Time.get_ticks_msec() - _stick_since < PINCH_TOGETHER_MS:
+			_look_fingers[_stick_finger] = 0.0
+			_open_fingers[_stick_finger] = _stick_origin
+			_stick_finger = -1
+			stick = Vector2.ZERO
 		_look_fingers[finger] = 0.0
+		_open_fingers[finger] = at
 	queue_redraw()
+
+
+## Zooms by how much further apart the first two fingers are than before. The view does not turn meanwhile.
+func _pinch(finger: int, at: Vector2) -> void:
+	var two: Array = _open_fingers.keys().slice(0, 2)
+	var before: float = _open_fingers[two[0]].distance_to(_open_fingers[two[1]])
+	_open_fingers[finger] = at
+	var now: float = _open_fingers[two[0]].distance_to(_open_fingers[two[1]])
+	if finger in two and before >= PINCH_LEAST and now >= PINCH_LEAST:
+		_pinching = true
+		pinched.emit(now / before)
+
+
+func _end_pinch() -> void:
+	if _pinching and _open_fingers.size() < 2:
+		_pinching = false
+		pinch_ended.emit()
 
 
 func _pad_at(at: Vector2) -> String:
@@ -246,10 +347,13 @@ func _pad_at(at: Vector2) -> String:
 
 
 ## A card counts when the finger lifts again without sliding, so looking around never swaps by accident.
-func _touch_up(finger: int, tapped := false) -> void:
-	if tapped and _card_fingers.has(finger):
+func _touch_up(finger: int, tapped_ := false) -> void:
+	if tapped_ and _card_fingers.has(finger):
 		action_pressed.emit("swap:" + _card_fingers[finger])
 	_card_fingers.erase(finger)
+	if tapped_ and _taps.has(finger) and Time.get_ticks_msec() - _taps[finger][0] < TAP_MS:
+		tapped.emit(get_global_transform() * (_taps[finger][1] as Vector2))
+	_taps.erase(finger)
 	if _pad_fingers.get(finger, "") == "sprint":
 		sprint_held = false
 	_pad_fingers.erase(finger)
@@ -257,14 +361,19 @@ func _touch_up(finger: int, tapped := false) -> void:
 		_stick_finger = -1
 		stick = Vector2.ZERO
 	_look_fingers.erase(finger)
+	_open_fingers.erase(finger)
+	_end_pinch()
 	queue_redraw()
 
 
 func _release_all() -> void:
+	_taps.clear()
 	_pad_fingers.clear()
 	_card_fingers.clear()
 	_stick_finger = -1
 	_look_fingers.clear()
+	_open_fingers.clear()
+	_end_pinch()
 	stick = Vector2.ZERO
 	sprint_held = false
 	queue_redraw()

@@ -31,10 +31,11 @@ const CLEARANCE := {"LeftToes": 0.0, "RightToes": 0.0, "LeftFoot": 0.055, "Right
 		"LeftLowerLeg": 0.06, "RightLowerLeg": 0.06}
 
 ## Options: file (the source, when it is not named after the move), map, hit, loop, gait (a walking cycle), takeoff (when the feet leave the ground), air ([take-off, landing] in the source: the jump
-## itself is taken out), pin (0 to 1, how firmly the hips stay over the body's own position), whole (the legs belong to the move for this long after the hit, even when
+## itself is taken out), upright (degrees the upper body comes forward, for a recording that leans back), air_share (how much of the jump is taken out, 1 if not said), again ([from, to, times]: this
+## part of the source plays so many times; the map counts them all), ahead (the body faces forward throughout, for a recording that turns), pin (0 to 1, how firmly the hips stay over the body's own position), whole (the legs belong to the move for this long after the hit, even when
 ## the warrior is moving), stand_in ({file, and any options to use instead}).
 const MOVES := {
-	"idle_loop": {"loop": true},
+	"idle_loop": {"loop": true, "upright": 6.0},
 	"walk_loop": {"gait": true},
 	"run_loop": {"gait": true},
 	"sprint_loop": {"gait": true},
@@ -60,12 +61,15 @@ const MOVES := {
 	"charge": {"file": "Headbutt", "map": [[0.0, 0.20], [0.12, 0.60], [0.28, 0.76], [0.44, 0.86], [0.80, 1.20]], "hit": 0.12, "pin": 0.6, "whole": 0.32},
 	"gust": {"stand_in": {"file": "bite", "map": [[0.0, 2.40], [0.18, 2.72], [0.34, 2.86], [0.62, 3.40]], "hit": 0.18}},
 	"stomp": {"whole": 0.18, "stand_in": {"file": "attack-ground-pound", "map": [[0.0, 0.04], [0.24, 0.24], [0.45, 0.62], [0.62, 0.77], [0.92, 0.84]], "hit": 0.45}},
-	"leap_strike": {"whole": 0.18, "stand_in": {"file": "jump-attack", "map": [[0.0, 0.42], [0.18, 0.62], [0.35, 0.92], [0.50, 1.14], [0.64, 1.32], [1.05, 1.95]], "hit": 0.50}},
-	"spin": {"whole": 0.70, "stand_in": {"file": "kick-spin", "map": [[0.0, 0.10], [0.70, 1.02]], "hit": 0.0}},
-	"throw": {"stand_in": {"file": "overhandthrow", "map": [[0.0, 0.03], [0.30, 0.37], [0.48, 0.58], [0.88, 1.18]], "hit": 0.30}},
-	"slam": {"whole": 0.20, "stand_in": {"file": "two-handed-overhead-slam", "map": [[0.0, 0.10], [0.24, 0.48], [0.45, 0.80], [0.68, 1.02], [1.15, 1.55]], "hit": 0.45}},
-	"volley": {"stand_in": {"file": "power-burst", "map": [[0.0, 1.55], [0.30, 2.40], [0.52, 2.80], [0.95, 3.40]], "hit": 0.30}},
-	"howl": {"stand_in": {"file": "swap_in", "map": [[0.0, 0.14], [0.30, 0.66], [0.72, 1.42], [1.05, 1.95]], "hit": 0.30}},
+	# Crouch, push off, and down on the target. The recorded jump is far higher than a 4 m leap needs.
+	"leap_strike": {"map": [[0.0, 0.38], [0.12, 0.58], [0.28, 1.02], [0.50, 1.66], [0.64, 1.80], [1.15, 2.75]], "hit": 0.50, "air": [0.58, 1.60], "air_share": 0.55, "whole": 0.18, "stand_in": {"file": "jump-attack", "map": [[0.0, 0.42], [0.18, 0.62], [0.35, 0.92], [0.50, 1.14], [0.64, 1.32], [1.05, 1.95]], "hit": 0.50}},
+	# One turning kick, three times round, for as long as the whirlwind lasts.
+	"spin": {"map": [[0.0, 0.90], [0.14, 1.13], [2.30, 4.04], [2.65, 4.40]], "hit": 0.0, "again": [1.13, 2.10, 3], "whole": 2.30, "stand_in": {"file": "kick-spin", "map": [[0.0, 0.10], [0.70, 1.02]], "hit": 0.0}},
+	"throw": {"map": [[0.0, 0.40], [0.18, 0.68], [0.30, 0.84], [0.48, 1.00], [0.95, 1.60]], "hit": 0.30, "stand_in": {"file": "overhandthrow", "map": [[0.0, 0.03], [0.30, 0.37], [0.48, 0.58], [0.88, 1.18]], "hit": 0.30}},
+	# The recording is a whole fight. Only its last blow, with both arms into the ground, is used.
+	"slam": {"map": [[0.0, 2.80], [0.24, 3.08], [0.45, 3.46], [0.68, 3.62], [1.25, 4.00]], "hit": 0.45, "ahead": true, "whole": 0.20, "stand_in": {"file": "two-handed-overhead-slam", "map": [[0.0, 0.10], [0.24, 0.48], [0.45, 0.80], [0.68, 1.02], [1.15, 1.55]], "hit": 0.45}},
+	"volley": {"map": [[0.0, 1.38], [0.30, 1.85], [0.42, 1.98], [1.05, 2.69]], "hit": 0.30, "stand_in": {"file": "power-burst", "map": [[0.0, 1.55], [0.30, 2.40], [0.52, 2.80], [0.95, 3.40]], "hit": 0.30}},
+	"howl": {"map": [[0.0, 0.75], [0.16, 1.10], [0.30, 1.50], [0.60, 2.10], [0.95, 2.90], [1.40, 4.50]], "hit": 0.30, "stand_in": {"file": "swap_in", "map": [[0.0, 0.14], [0.30, 0.66], [0.72, 1.42], [1.05, 1.95]], "hit": 0.30}},
 }
 ## Moves that never play on top of running.
 const WHOLE_ONLY := ["idle_loop", "walk_loop", "run_loop", "sprint_loop", "dodge", "jump", "fall_loop", "land", "ko", "ko_female"]
@@ -212,10 +216,14 @@ func _retimed(source: Animation, recipe: Dictionary) -> Animation:
 	for k in count:
 		var time := minf(k / FPS, length)
 		times.append(time)
-		poses.append(_pose(source, clampf(_mapped(points, time), 0.0, source.length)))
+		poses.append(_pose_again(source, _mapped(points, time), recipe.again) if recipe.has("again") else _pose(source, clampf(_mapped(points, time), 0.0, source.length)))
 	_keep_in_place(poses, times, recipe.get("loop", false), float(recipe.get("pin", 0.0)))
+	if recipe.get("ahead", false):
+		_face_ahead(poses)
+	if recipe.has("upright"):
+		_stand_up(poses, float(recipe.upright))
 	if recipe.has("air"):
-		_take_out_jump(poses, times, points, recipe.air)
+		_take_out_jump(poses, times, points, recipe.air, float(recipe.get("air_share", 1.0)))
 	if recipe.get("hang", false):
 		_hang(poses)
 	else:
@@ -267,12 +275,51 @@ func _keep_in_place(poses: Array, times: Array, looping: bool, pin: float) -> vo
 
 
 ## Takes the leap itself out of a jump and leaves the pose.
-func _take_out_jump(poses: Array, times: Array, points: Array, air: Array) -> void:
+func _take_out_jump(poses: Array, times: Array, points: Array, air: Array, share: float) -> void:
 	var duration: float = air[1] - air[0]
 	for k in poses.size():
 		var u := (_mapped(points, times[k]) - float(air[0])) / duration
 		if u > 0.0 and u < 1.0:
-			poses[k]["@"].y -= 9.81 * duration * duration / 8.0 * 4.0 * u * (1.0 - u)
+			poses[k]["@"].y -= 9.81 * duration * duration / 8.0 * 4.0 * u * (1.0 - u) * share
+
+
+## A part of the source that repeats. The end of each round melts into the start of the next one.
+func _pose_again(source: Animation, time: float, again: Array) -> Dictionary:
+	const MELT := 0.14
+	var from: float = again[0]
+	var part: float = again[1] - from
+	if time <= from:
+		return _pose(source, maxf(0.0, time))
+	var turn := mini(int((time - from) / part), int(again[2]) - 1)
+	var at := time - turn * part
+	var pose := _pose(source, minf(at, source.length))
+	var left := from + part - at
+	if turn < int(again[2]) - 1 and left < MELT:
+		var next := _pose(source, from - left)
+		for bone: String in pose:
+			pose[bone] = pose[bone].slerp(next[bone], 1.0 - left / MELT) if pose[bone] is Quaternion else pose[bone].lerp(next[bone], 1.0 - left / MELT)
+	return pose
+
+
+## Turns every pose so that the shoulders face forward.
+func _face_ahead(poses: Array) -> void:
+	for pose: Dictionary in poses:
+		var joints := _joints(pose)
+		var across: Vector3 = joints.LeftUpperArm - joints.RightUpperArm
+		var back := Quaternion(Vector3.UP, atan2(across.z, across.x))
+		pose["Hips"] = back * (pose["Hips"] as Quaternion)
+
+
+## Takes the lean out of a recording: the back comes forward over the hips, in the direction the body itself
+## faces, and the head keeps looking where it did.
+func _stand_up(poses: Array, degrees: float) -> void:
+	var half := Quaternion(Vector3.RIGHT, deg_to_rad(degrees * 0.5))
+	for pose: Dictionary in poses:
+		var chest: Quaternion = pose["Chest"]
+		var upper: Quaternion = pose["UpperChest"]
+		pose["Neck"] = upper.inverse() * half.inverse() * chest.inverse() * half.inverse() * chest * upper * (pose["Neck"] as Quaternion)
+		pose["Spine"] = (pose["Spine"] as Quaternion) * half
+		pose["Chest"] = chest * half
 
 
 ## Hanging in the air: the hips stay near standing height.

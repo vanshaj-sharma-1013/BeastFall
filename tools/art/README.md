@@ -23,6 +23,19 @@ Run in order, with `work/` as a scratch folder:
    shading, alpha = lava or shore foam), `ground_weights_30km.png` and `plants_30km.png`.
 6. `6_arrival_views.py <libs> work ../../data/world_rules.json` sets what each camp looks at on arrival.
 
+7. `git show 27ab2f5:world/<name>` the five pictures into `old/`, then
+   `7_fit_30km.py <libs> old ../.. work` fits them to the real 30 km island: relief between 60 and 600 m, camps
+   and trails out of the pictures, water as shallow as before, how bumpy the ground is (blue channel of the
+   height map), the places of the gates (`data/gates.json`, from the numbers in `data/gate_rules.json`) and
+   the way of the trails (`data/trails.json`). Takes about a minute. The pictures in the game are its output,
+   so run it again after changing a camp, a base plot or the number of gates.
+8. `8_map_picture.py ../..` paints the map screen from those pictures: `ui/art/island.png` (the island with its
+   relief, rivers and lava) and `ui/art/island_regions.png` (the number of the region and where land is). Run it
+   again after anything about the shape or colour of the island has changed.
+
+Anything smaller than a pixel of these pictures (15 to 30 m) is added by the game: see `ground_detail` and
+`clearings` in `data/world_rules.json`, `world/chunk_streamer.gd` and `world/clearings.gd`.
+
 Camp positions and plots from step 3 go into `data/world_rules.json` (`center`) and
 `data/kingdom_rules.json` (`offset`).
 
@@ -60,6 +73,49 @@ Copy the GLB to `characters/models/<id>.glb`. After Godot extracts its texture, 
 import to VRAM compressed, as the existing ones are. Give the GLB's import the same humanoid bone map
 as `characters/models/raccoon.glb.import` (keep the new file's own uid, path and file names).
 
+## The ten warriors, made anew (`warriors/`)
+
+On 30 December 2026 all ten warriors were rebuilt from their splats, because the first models had torn fingers,
+claws and toes, holes, black soles and blurred eyes. These scripts made what is in `characters/models` now. The
+`character_*` scripts above are still the way to give a **new** warrior its first model and its skeleton.
+
+To make one again, about five minutes each, in a work folder outside of the project:
+
+`bash tools/art/warriors/remake.sh <python> <blender> <libs> <work folder> <id> <model.ply> <triangles> <current .glb>`
+
+- `<libs>` needs NumPy, Numba, SciPy, scikit-image, OpenCV and Pillow.
+- Triangles: 25000 for the bengal tiger and the peregrine falcon, 24000 for the scarred coyote and the wolverine,
+  23000 for the others.
+- The new body takes the skeleton and the weights of the current model, so all moves keep working. The last steps
+  compare both files and take pictures (`look_<id>_0.png` to `_5.png`).
+- To repeat only some steps, name them at the end, for example `"paint look"`. The steps are explained in the script.
+
+What to change where:
+
+- `warriors.py`: eyes, beaks, noses and mouths, in millimetres from the middle of the face, and their colours.
+- `soles.py` and `arms.py`: paw pads, soles, palms and the undersides of the arms.
+- `fingers.py`, `toes.py` and `pieces.py`: fingers, claws and the owl's feathers. Each is a small closed part of its
+  own that sits in the hand, foot or hood.
+- `mend.py` and `cuts.py`: faults of single splats.
+- `lynx/`: her approved face, put on the new body unchanged. How it was made is described below.
+
+Then copy the GLB to `characters/models/<id>.glb`, open the project in Godot so that it takes the texture out again,
+check that the texture's import still says VRAM compressed, and remake `ui/avatars/<id>.png`.
+
+## The lynx's polished face
+
+Her splat has a smeared nose and two different eyes, so on 30 December 2026 her face was painted anew and
+its shape refined. The new face uses the spot in the texture that her removed tail left free. Start from her model
+**before** the polish (commit 27ab2f5: `lynx.glb` and `lynx_lynx_albedo.png`), with `<w>` as a path prefix:
+
+1. `blender -b --python lynx_face_measure_blender.py -- <old lynx.glb> <measured.npz>`
+2. `lynx_face_paint.py <libs> <folder of splat.py> <lynx .ply> <measured.npz> <old albedo.png> <w>`: colours and
+   sizes of the eyes, nose, mouth and fur are in here, in millimetres from the middle of the face.
+3. `blender -b --python lynx_face_build_blender.py -- <old lynx.glb> <w> <new lynx.glb>`
+
+The mesh must stay one surface, because `characters/ears.gd` moves the ears of the first surface only.
+Remake `ui/avatars/lynx.png` afterwards.
+
 ## Wild animals
 
 `animals.json` holds a recipe per species: which CC0 Mesh2Motion body to start from, its length,
@@ -89,6 +145,13 @@ The moves come from Mixamo. To add or replace one:
 4. The script finds out by itself when a new attack starts, hits and ends, and prints what it found.
    Look at the move in the test phase (TEST > Moves, with slow motion under View). If the timing is off,
    give the move its own `map` and `hit` in `MOVES`.
+
+A recording that leans back gets `upright` (degrees), one that turns away gets `ahead`, and one whose part should
+repeat, like the whirlwind, gets `again`. A model whose body itself leans back gets `upright_deg` in
+`data/roster_manifest.json` (`characters/posture.gd`): compare it with a vertical line from the side.
+
+How a warrior stands in the lobby, its habits and where its ears are is in `data/lobby_poses.json`. A new warrior
+needs an entry there.
 
 Walking, running and sprinting are played exactly as recorded, only up to `quickest_steps` times
 quicker (in `data/combat_rules.json`, under `movement`). The jump is one clip whose time in the air

@@ -1,11 +1,20 @@
 extends Node3D
-## Everything far away: the sky dome, the sea, and a low-detail copy of the whole island that shows
-## mountains and the volcano from across the map.
+## Everything far away: the sky dome, the sea, and a simple copy of the island that shows mountains and the
+## volcano from afar. The copy is made of square tiles. Coarse ones cover the whole island and always stay;
+## near the player they give way to four finer ones each, up to twice.
 
 const GameData := preload("res://systems/game_data.gd")
 const ChunkStreamer := preload("res://world/chunk_streamer.gd")
-const TILES := 8
-const TILE_CELLS := 20
+## Coarsest tiles along one side of the island.
+const ROOTS := 8
+const TILE_CELLS := 16
+## A tile closer than this many of its own widths is drawn as four finer ones.
+const SPLIT_AT := 1.15
+const FINEST := 2
+## The copy sinks this deep where the real ground is, so it never pokes through.
+const SINK_M := 260.0
+## Tiles look again after the player has moved this far.
+const LOOK_AGAIN_M := 120.0
 
 @export var streamer: ChunkStreamer
 @export var sun: DirectionalLight3D
@@ -13,9 +22,13 @@ const TILE_CELLS := 20
 var _sky := MeshInstance3D.new()
 var _sea := MeshInstance3D.new()
 var _island_material: ShaderMaterial
+var _root_m := 0.0
+var _tiles: Dictionary = {} # Vector3i(x, z, level) -> MeshInstance3D, or null for open sea
+var _wanted: Array[Vector3i] = []
+var _looked_from := Vector3.INF
 var _task := -1
-var _built: Array[Dictionary] = []
-var _mutex := Mutex.new()
+var _made: Dictionary = {}
+var _indices := PackedInt32Array()
 
 
 func _ready() -> void:
@@ -40,7 +53,9 @@ func _ready() -> void:
 	_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_sea)
 	_island_material = streamer.make_ground_material()
-	_task = WorkerThreadPool.add_task(_build_island, false, "Distant island")
+	_island_material.set_shader_parameter("sink_depth", SINK_M)
+	_root_m = streamer.sampler.size_m / ROOTS
+	_indices = _tile_indices()
 
 
 func _exit_tree() -> void:
@@ -53,7 +68,11 @@ func _exit_tree() -> void:
 func apply_graphics(view_distance: float) -> void:
 	_sky.scale = Vector3.ONE * view_distance * 0.96
 	(_sea.mesh as PlaneMesh).size = Vector2.ONE * view_distance * 2.0
-	_island_material.set_shader_parameter("sink_depth", streamer.sampler.max_height * 0.25)
+
+
+## True once the far view around a point is there, at least coarsely.
+func is_ready() -> bool:
+	return _looked_from != Vector3.INF and _wanted.all(func(tile: Vector3i) -> bool: return tile.z > 0)
 
 
 func _process(_delta: float) -> void:
@@ -61,31 +80,114 @@ func _process(_delta: float) -> void:
 	if camera != null:
 		_sky.global_position = camera.global_position
 		_sea.global_position = Vector3(camera.global_position.x, streamer.sampler.sea_y, camera.global_position.z)
-	# The distant island hides wherever the detailed ground is streamed in.
-	if streamer.target != null:
-		var size := float(GameData.world().streaming.chunk_size_m)
-		var chunk := streamer.chunk_coord(streamer.target.global_position)
-		_island_material.set_shader_parameter("sink_center", (Vector2(chunk) + Vector2(0.5, 0.5)) * size)
-		_island_material.set_shader_parameter("sink_half", (streamer.reach_m() / size + 0.5) * size)
-	if _task == -1:
+	if streamer.target == null:
 		return
-	_mutex.lock()
-	var tile: Dictionary = _built.pop_front() if not _built.is_empty() else {}
-	_mutex.unlock()
-	if not tile.is_empty():
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tile.arrays)
-		var node := MeshInstance3D.new()
-		node.mesh = mesh
-		node.material_override = _island_material
-		node.position = tile.origin
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# The shader lowers this mesh near the player, so give culling some slack.
-		node.extra_cull_margin = streamer.sampler.max_height * 0.25
-		add_child(node)
-	elif WorkerThreadPool.is_task_completed(_task):
+	# The copy hides wherever the detailed ground is streamed in.
+	var at := streamer.target.global_position
+	var size := float(GameData.world().streaming.chunk_size_m)
+	var chunk := streamer.chunk_coord(at)
+	_island_material.set_shader_parameter("sink_center", (Vector2(chunk) + Vector2(0.5, 0.5)) * size)
+	_island_material.set_shader_parameter("sink_half", (streamer.reach_m() / size + 0.5) * size)
+	if _task != -1:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+		_add_tile()
+	if Vector2(at.x - _looked_from.x, at.z - _looked_from.z).length() > LOOK_AGAIN_M or not is_finite(_looked_from.x):
+		_looked_from = at
+		_choose()
+	if not _wanted.is_empty():
+		_made = {"tile": _wanted.pop_front()}
+		_task = WorkerThreadPool.add_task(_build.bind(_made), false, "Far view")
+
+
+## Decides which tiles to draw, and which are still to be built, coarse ones first and near ones before far.
+func _choose() -> void:
+	var needed := {}
+	for z in ROOTS:
+		for x in ROOTS:
+			_choose_in(Vector3i(x, z, 0), needed)
+	_wanted.clear()
+	for tile: Vector3i in needed:
+		if not _tiles.has(tile):
+			_wanted.append(tile)
+	_wanted.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.z < b.z if a.z != b.z else _far_from(a) < _far_from(b))
+	for tile: Vector3i in _tiles.keys():
+		if tile.z > 0 and not needed.has(tile) and _far_from(tile) > _width(tile.z) * (SPLIT_AT * 2.0 + 1.0):
+			if _tiles[tile] != null:
+				_tiles[tile].queue_free()
+			_tiles.erase(tile)
+	for z in ROOTS:
+		for x in ROOTS:
+			_draw_tile(Vector3i(x, z, 0), needed)
+
+
+func _choose_in(tile: Vector3i, needed: Dictionary) -> void:
+	needed[tile] = true
+	if tile.z < FINEST and _far_from(tile) < _width(tile.z) * SPLIT_AT:
+		for child in _children(tile):
+			_choose_in(child, needed)
+
+
+## Shows a tile, or the four finer ones in its place once all of them are there.
+func _draw_tile(tile: Vector3i, needed: Dictionary) -> void:
+	var finer := _children(tile)
+	var split := tile.z < FINEST and finer.all(func(child: Vector3i) -> bool: return needed.has(child) and _tiles.has(child))
+	if _tiles.get(tile) != null:
+		_tiles[tile].visible = not split
+	if tile.z < FINEST:
+		for child in finer:
+			if split:
+				_draw_tile(child, needed)
+			else:
+				_hide(child)
+
+
+func _hide(tile: Vector3i) -> void:
+	if _tiles.get(tile) != null:
+		_tiles[tile].visible = false
+	if tile.z < FINEST:
+		for child in _children(tile):
+			_hide(child)
+
+
+static func _children(tile: Vector3i) -> Array[Vector3i]:
+	return [Vector3i(tile.x * 2, tile.y * 2, tile.z + 1), Vector3i(tile.x * 2 + 1, tile.y * 2, tile.z + 1),
+			Vector3i(tile.x * 2, tile.y * 2 + 1, tile.z + 1), Vector3i(tile.x * 2 + 1, tile.y * 2 + 1, tile.z + 1)]
+
+
+func _width(level: int) -> float:
+	return _root_m / (1 << level)
+
+
+func _origin(tile: Vector3i) -> Vector2:
+	return Vector2(tile.x, tile.y) * _width(tile.z) - Vector2.ONE * streamer.sampler.size_m * 0.5
+
+
+## From the player to the nearest edge of a tile.
+func _far_from(tile: Vector3i) -> float:
+	var from := _origin(tile)
+	var at := Vector2(_looked_from.x, _looked_from.z)
+	return at.distance_to(at.clamp(from, from + Vector2.ONE * _width(tile.z)))
+
+
+func _add_tile() -> void:
+	var node: MeshInstance3D = null
+	if _made.has("arrays"): # Otherwise it is open sea.
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _made.arrays)
+		node = MeshInstance3D.new()
+		node.mesh = mesh
+		node.material_override = _island_material
+		var from := _origin(_made.tile)
+		node.position = Vector3(from.x, 0.0, from.y)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.extra_cull_margin = SINK_M # The shader lowers tiles near the player.
+		add_child(node)
+	_tiles[_made.tile] = node
+	_made = {}
+	_choose()
 
 
 func _material(shader: Shader, to_sun: Vector3) -> ShaderMaterial:
@@ -95,42 +197,45 @@ func _material(shader: Shader, to_sun: Vector3) -> ShaderMaterial:
 	return material
 
 
-func _build_island() -> void:
+# --- Worker thread ------------------------------------------------------------
+
+func _build(result: Dictionary) -> void:
 	var sampler := streamer.sampler
-	var size := sampler.size_m / TILES
-	var step := size / TILE_CELLS
+	var from := _origin(result.tile)
+	var step := _width(result.tile.z) / TILE_CELLS
 	var side := TILE_CELLS + 1
-	var indices := PackedInt32Array()
-	for z in TILE_CELLS:
-		for x in TILE_CELLS:
-			var a := z * side + x
-			indices.append_array([a, a + 1, a + side, a + 1, a + side + 1, a + side])
-	for tz in TILES:
-		for tx in TILES:
-			var origin := Vector3(tx * size - sampler.size_m * 0.5, 0.0, tz * size - sampler.size_m * 0.5)
-			var vertices := PackedVector3Array()
-			var normals := PackedVector3Array()
-			var colors := PackedColorArray()
-			var highest := 0.0
-			for z in side:
-				for x in side:
-					var wx := origin.x + x * step
-					var wz := origin.z + z * step
-					var h := sampler.raw_height(wx, wz)
-					highest = maxf(highest, h)
-					vertices.append(Vector3(x * step, h, z * step))
-					var reach := step * 0.4
-					normals.append(Vector3(sampler.raw_height(wx - reach, wz) - sampler.raw_height(wx + reach, wz), 2.0 * reach,
-							sampler.raw_height(wx, wz - reach) - sampler.raw_height(wx, wz + reach)).normalized())
-					colors.append(sampler.weights_at(wx, wz))
-			if highest <= sampler.sea_y:
-				continue # Open sea.
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = vertices
-			arrays[Mesh.ARRAY_NORMAL] = normals
-			arrays[Mesh.ARRAY_COLOR] = colors
-			arrays[Mesh.ARRAY_INDEX] = indices
-			_mutex.lock()
-			_built.append({"origin": origin, "arrays": arrays})
-			_mutex.unlock()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var highest := 0.0
+	for z in side:
+		for x in side:
+			var wx := from.x + x * step
+			var wz := from.y + z * step
+			var h := sampler.raw_height(wx, wz)
+			highest = maxf(highest, h)
+			vertices.append(Vector3(x * step, h, z * step))
+			var reach := step * 0.4
+			normals.append(Vector3(sampler.raw_height(wx - reach, wz) - sampler.raw_height(wx + reach, wz), 2.0 * reach,
+					sampler.raw_height(wx, wz - reach) - sampler.raw_height(wx, wz + reach)).normalized())
+			colors.append(sampler.weights_near(wx, wz, Vector2.ZERO))
+	if highest <= sampler.sea_y:
+		return
+	# A curtain round the edge hides the cracks towards coarser neighbours.
+	for edge in 4:
+		for k in side:
+			var top := ChunkStreamer._edge_index(edge, k, TILE_CELLS)
+			vertices.append(vertices[top] + Vector3.DOWN * step * 0.5)
+			normals.append(normals[top])
+			colors.append(colors[top])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	result["arrays"] = arrays
+
+
+static func _tile_indices() -> PackedInt32Array:
+	return ChunkStreamer._grid_indices(TILE_CELLS)

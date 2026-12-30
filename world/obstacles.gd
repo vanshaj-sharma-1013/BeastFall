@@ -37,6 +37,11 @@ func is_blocked(pos: Vector3, room := BODY_M) -> bool:
 	return false
 
 
+## Everything solid no further than `reach` away.
+func within(pos: Vector3, reach: float) -> Array[Dictionary]:
+	return _around(Vector2(pos.x, pos.z), reach)
+
+
 ## The nearest place where a body fits. Moving somewhere and then calling this slides along things.
 func slide(pos: Vector3, room := BODY_M) -> Vector3:
 	var at := Vector2(pos.x, pos.z)

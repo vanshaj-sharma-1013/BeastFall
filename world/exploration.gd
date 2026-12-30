@@ -15,6 +15,7 @@ const ChunkStreamer := preload("res://world/chunk_streamer.gd")
 const Vegetation := preload("res://world/vegetation.gd")
 const Horizon := preload("res://world/horizon.gd")
 const GraphicsSettings := preload("res://systems/graphics_settings.gd")
+const ViewZoom := preload("res://systems/view_zoom.gd")
 const CombatSystem := preload("res://world/combat_system.gd")
 const Warrior := preload("res://characters/base_warrior.gd")
 const ActionQueue := preload("res://characters/action_queue.gd")
@@ -22,6 +23,8 @@ const Hunt := preload("res://world/hunt.gd")
 const Session := preload("res://online/session.gd")
 const CloudSave := preload("res://online/cloud_save.gd")
 const Worlds := preload("res://online/worlds.gd")
+const Duel := preload("res://online/duel.gd")
+const Ring := preload("res://world/ring.gd")
 const Hud := preload("res://ui/hud.gd")
 const Messages := preload("res://ui/messages.gd")
 const LoadingScreen := preload("res://ui/loading_screen.gd")
@@ -37,16 +40,15 @@ const AUTOSAVE_S := 20.0
 const NPC_RANGE_M := 4.0
 ## A friend this close is easy to see, so the compass leaves them out.
 const FRIEND_NEAR_M := 25.0
+## A tap this many screen units beside another player still means them.
+const TAP_REACH := 42.0
 const REVIVE_RATIO := 0.5
-## Camera position behind the player, and how far it can tilt up and down (radians).
-const CAMERA_OFFSET := Vector3(0, 3.6, 7)
+## Camera position behind the player at 100% zoom (see systems/view_zoom.gd), and how far it can tilt up and down (radians).
+const CAMERA_OFFSET := Vector3(0, 2.7, 4.8)
 const LOOK_UP_LIMIT := 0.45
 const LOOK_DOWN_LIMIT := -0.6
 ## Direction of the sun. The shadows painted into the ground map were baked for this direction.
 const TO_SUN := Vector3(-0.461, 0.669, 0.583)
-
-## player_id -> Vector3. Stays empty until duels work between two devices: whoever is in it can be challenged.
-var remote_players: Dictionary = {}
 
 var _profile: Dictionary
 ## Animals and pack leaders in this player's own world.
@@ -61,7 +63,6 @@ var _actors: Array[Dictionary]:
 var _npcs: Array[Dictionary] = []
 var _near_npc := ""
 var _prompt_kind := ""
-var _prompt_player := ""
 var _question: Dictionary = {}
 var _menu: Control
 var _leaving := false
@@ -76,16 +77,23 @@ var _hitstop_busy := false
 var _actions := ActionQueue.new()
 ## The squad's models, kept loaded so a swap does not make the phone stutter.
 var _squad_models: Dictionary = {}
+## Seconds until a fight counts as over. It stands still while a menu is open: enemies leave a player in a
+## menu alone, and waiting there must not be a way to heal in the middle of a fight.
+var _fight_left := 0.0
+## The line around a duel.
+var _ring: Ring
 
 @onready var _streamer: ChunkStreamer = $ChunkStreamer
 @onready var _player: Warrior = $Player
 @onready var _pivot: Node3D = $CameraPivot
 @onready var _spawner: Spawner = $WildlifeSpawner
-@onready var _pvp: PvpLoot = $Pvp
 @onready var _hud: Hud = $Overlay/Hud
 @onready var _vegetation: Vegetation = $Vegetation
 @onready var _horizon: Horizon = $Horizon
 @onready var _sun: DirectionalLight3D = $Sun
+## How far the camera is, compared with 100% zoom. Follows the fingers smoothly.
+var _zoomed := ViewZoom.distance_scale()
+
 @onready var _camera: Camera3D = $CameraPivot/Camera3D
 @onready var _cover: ColorRect = $Overlay/Cover
 @onready var _combat: CombatSystem = $Combat
@@ -117,12 +125,14 @@ func _ready() -> void:
 	_spawner.encounter_spawned.connect(_on_encounter_spawned)
 	_spawner.encounter_removed.connect(_on_encounter_removed)
 	_spawner.rewards_granted.connect(_on_rewards_granted)
-	_pvp.opponent_in_range.connect(_on_opponent_in_range)
-	_pvp.opponent_left_range.connect(_on_opponent_left_range)
 	_hud.action_pressed.connect(_on_action)
 	_hud.menu_requested.connect(open_menu)
 	_hud.look_dragged.connect(_look)
 	_hud.prompt_answered.connect(_on_prompt_answered)
+	_hud.pinched.connect(_on_pinched)
+	_hud.tapped.connect(_on_tapped)
+	_hud.gave_up.connect(func() -> void: _worlds.duel.quit())
+	_hud.pinch_ended.connect(ViewZoom.keep)
 	var notch := Messages.notch_inset(get_viewport())
 	_hud.offset_left = notch
 	_hud.offset_right = -notch
@@ -143,10 +153,16 @@ func _go_online() -> void:
 	_cloud.taken_over.connect(_leave_to_login.bind("You are playing on another device now."))
 	_cloud.session_ended.connect(_leave_to_login.bind("Please log in again."))
 	add_child(_cloud)
-	_worlds = Worlds.new()
+	_meet_others(Worlds.new())
+
+
+## Whose world this is, friends who visit, and duels with them.
+func _meet_others(worlds: Worlds) -> void:
+	_worlds = worlds
 	_worlds.player = _player
 	_worlds.combat = _combat
-	_worlds.is_away = func() -> bool: return _menu != null or _cover.visible
+	_worlds.is_away = func() -> bool: return _menu != null or _cover.visible or _is_dueling()
+	_worlds.level = _profile.level
 	_worlds.said.connect(_hud.notify)
 	_worlds.set_out.connect(close_menu)
 	_worlds.moved.connect(_go_to)
@@ -160,6 +176,15 @@ func _go_online() -> void:
 	shared.streamer = _streamer
 	shared.obstacles = _vegetation.obstacles
 	shared.open_regions = _profile.unlocked_regions
+	var duel := _worlds.duel
+	duel.is_busy = func() -> bool: return _menu != null or _cover.visible or _player.is_ko()
+	duel.has_arrived = func() -> bool: return _menu == null and not _cover.visible
+	duel.own_squad = _squad_condition
+	duel.drop = func(how: String) -> Array[Dictionary]: return PvpLoot.drop(_profile, how, _spawner.rng)
+	duel.called_over.connect(_on_called_over)
+	duel.changed.connect(_on_duel_changed)
+	duel.won.connect(_on_duel_won)
+	duel.lost.connect(_on_duel_lost)
 	add_child(_worlds)
 
 
@@ -173,18 +198,32 @@ func _is_hosting() -> bool:
 	return _worlds != null and _worlds.is_hosting()
 
 
+func _is_dueling() -> bool:
+	return _worlds != null and _worlds.duel.is_on()
+
+
 ## Next to a friend whose world this is, or back to where the player was at home.
 func _go_to(at: Vector3) -> void:
 	_spawner.clear_all("travel")
-	if not _streamer.sampler.biome_at(at.x, at.z) in _profile.unlocked_regions:
+	if _is_visiting():
+		_go_near(at)
+	else:
+		place_player(at)
+
+
+## Puts the player down a few steps away from somebody. Returns false when that region is closed to them.
+func _go_near(at: Vector3, least_m := 2.0, most_m := 4.0) -> bool:
+	if not _streamer.biome_at(at) in _profile.unlocked_regions:
 		_hud.notify("Your friend is in a region that you have not unlocked. Meet them somewhere else.")
-		return
+		return false
 	var spot := at
 	for attempt in 12:
-		spot = at + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(2.0, 4.0) if _is_visiting() else at
+		spot = at + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(least_m, most_m)
 		if can_stand_at(spot):
 			break
 	place_player(spot)
+	_pivot.rotation.y = atan2(spot.x - at.x, spot.z - at.z) # Looking at them.
+	return true
 
 
 func _leave_to_login(why: String) -> void:
@@ -205,8 +244,8 @@ func _look(relative: Vector2) -> void:
 
 ## Open ground: unlocked, not lava, no deeper than wading depth, and no trunk or boulder in the way.
 func can_stand_at(pos: Vector3) -> bool:
-	return _streamer.sampler.biome_at(pos.x, pos.z) in _profile.unlocked_regions and _streamer.is_firm(pos) \
-			and not _vegetation.obstacles.is_blocked(pos)
+	return _streamer.biome_at(pos) in _profile.unlocked_regions and _streamer.is_firm(pos) \
+			and not _vegetation.obstacles.is_blocked(pos) and (not _is_dueling() or _worlds.duel.is_inside(pos))
 
 
 ## Animals go where the player can get at them. With visitors, one of the players is enough.
@@ -230,7 +269,9 @@ func apply_graphics(preset: Dictionary) -> void:
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.directional_shadow_max_distance = float(preset.shadow_distance_m)
 	RenderingServer.directional_shadow_atlas_set_size(int(preset.shadow_map), true)
-	($WorldEnvironment as WorldEnvironment).environment.glow_enabled = preset.glow
+	var air := ($WorldEnvironment as WorldEnvironment).environment
+	air.glow_enabled = preset.glow
+	air.fog_density = float(GraphicsSettings.rules().haze_at_view_end) / float(preset.view_distance_m)
 	_camera.far = float(preset.view_distance_m)
 	_streamer.set_reach(preset.lod_radii_chunks)
 	_vegetation.apply_graphics(preset)
@@ -264,9 +305,10 @@ func _process(delta: float) -> void:
 	var pos := _player.global_position
 	_pivot.global_position = _pivot.global_position.lerp(pos, 1.0 - exp(-12.0 * delta)) if _pivot.global_position.distance_to(pos) < 40.0 else pos
 	# Keep the camera above steep ground behind the player.
-	_camera.position = CAMERA_OFFSET
+	_zoomed = lerpf(_zoomed, ViewZoom.distance_scale(), 1.0 - exp(-14.0 * delta))
+	_camera.position = CAMERA_OFFSET * _zoomed
 	_camera.global_position.y = maxf(_camera.global_position.y, _streamer.ground_height(_camera.global_position) + 1.0)
-	if _cover.visible and _streamer.is_ready_at(pos):
+	if _cover.visible and _streamer.is_ready_at(pos) and _horizon.is_ready():
 		_cover.hide()
 	_keep_frame_rate(delta)
 	if pos.distance_to(_mist_center) > 30.0:
@@ -276,6 +318,7 @@ func _process(delta: float) -> void:
 	_hud.show_squad(GameData.warrior(_player.warrior_id), _squad_members())
 	_hud.show_cooldowns({"stomp": _player.cooldown_ratio(2), "skill": _player.cooldown_ratio(3)})
 	_update_compass(pos)
+	_update_duel()
 	_update_question()
 	_update_npc_prompt(pos)
 	_autosave -= delta
@@ -287,9 +330,9 @@ func _physics_process(delta: float) -> void:
 	_read_movement()
 	if _menu == null:
 		_play_actions(delta)
+		_fight_left = _calm_s() if _is_hunted() else maxf(0.0, _fight_left - delta)
 	var pos := _player.global_position
-	_profile.current_region = _streamer.sampler.biome_at(pos.x, pos.z)
-	_pvp.update_nearby(pos, remote_players, Time.get_unix_time_from_system())
+	_profile.current_region = _streamer.biome_at(pos)
 	if _is_visiting():
 		return
 	if _is_hosting():
@@ -333,6 +376,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_on_action("swap:" + _profile.squad[place])
 		KEY_F: _on_action("eat")
 		KEY_M: open_menu("map")
+
+
+## Two fingers on the view bring the warrior closer or show more of the world.
+func _on_pinched(ratio: float) -> void:
+	ViewZoom.change(ratio)
+	_hud.notify("Zoom %d%%" % ViewZoom.percent())
 
 
 func _on_action(action: String) -> void:
@@ -439,12 +488,37 @@ func _swap_to_next() -> void:
 
 
 func _eat() -> void:
+	if _is_dueling():
+		_hud.notify("Nobody eats in a duel.")
+		return
 	_store_hp()
-	var in_battle := not _nearest_actor(_player.global_position, GameData.world().wildlife.aggro_range_m).is_empty()
-	var result := EconomyShop.feed_warrior(_profile, _player.warrior_id, in_battle, int(Time.get_unix_time_from_system()))
+	var result := EconomyShop.feed_warrior(_profile, _player.warrior_id, is_fighting(), int(Time.get_unix_time_from_system()))
 	if result.ok:
 		_player.set_hp_ratio(result.hp_ratio)
 	_hud.notify("Ate some meat." if result.ok else Messages.describe(result))
+
+
+func is_fighting() -> bool:
+	return _fight_left > 0.0
+
+
+static func _calm_s() -> float:
+	return float(GameData.economy().healing.calm_after_fight_s)
+
+
+## Whether an enemy is after this player. In a friend's world this phone does not know whom an animal is
+## after, so there it is enough that one is close.
+func _is_hunted() -> bool:
+	var reach := float(GameData.world().wildlife.aggro_range_m)
+	for actor in _actors:
+		if not is_instance_valid(actor.node) or actor.health.is_dead():
+			continue
+		if actor.has("chasing"):
+			if actor.chasing and actor.prey.get("node") == _player:
+				return true
+		elif actor.node.global_position.distance_to(_player.global_position) < reach:
+			return true
+	return false
 
 
 func _store_hp() -> void:
@@ -475,6 +549,8 @@ func _on_player_knocked_out() -> void:
 		return # Swapped or healed from a menu in the meantime.
 	var next := _first_able_warrior()
 	if next.is_empty():
+		if _is_dueling():
+			_worlds.duel.quit()
 		travel_to(_profile.current_region)
 		_hud.notify("Your squad fell back to camp.")
 	_activate_warrior(next)
@@ -505,7 +581,7 @@ func _on_encounter_removed(encounter: Dictionary, _reason: String) -> void:
 
 
 func _update_actors(delta: float) -> void:
-	_hunter.away = _menu != null
+	_hunter.away = _menu != null or _is_dueling()
 	_hunt.update(delta)
 
 
@@ -522,12 +598,14 @@ func _nearest_actor(pos: Vector3, reach: float) -> Dictionary:
 
 
 func _on_hit_landed(target: Node, amount: float, attacker: Node) -> void:
-	var by_player: bool = attacker == _player.health or attacker.is_summon
+	var by_player: bool = attacker.team == _player.team
 	_combat.show_number(target, amount, Color(1.0, 0.95, 0.6) if by_player else Color(1.0, 0.35, 0.3))
 	_combat.flash(target.body)
-	if target.team == "wild":
+	if attacker == _player.health or target == _player.health:
+		_fight_left = _calm_s()
+	if target.team != _player.team:
 		_combat.show_bar(target)
-	if attacker == _player.health and not _hitstop_busy and not _is_hosting():
+	if attacker == _player.health and not _hitstop_busy and not _is_hosting() and not _is_dueling():
 		_hitstop() # Not with visitors: their animals would stop too.
 
 
@@ -622,9 +700,13 @@ func _way(what: String, distance_m: float, bearing_deg: float) -> String:
 	return "%s: %d m %s (%s)" % [what, roundi(distance_m), POINTS[roundi(bearing_deg / 45.0) % 8], turn]
 
 
-## An invite, or a friend who said yes. It goes before anything else that asks for an answer.
+## A challenge, an invite, or a friend who said yes. It goes before anything else that asks for an answer.
 func _update_question() -> void:
-	var question := _worlds.invites.question() if _worlds != null and _menu == null else {}
+	var question := {}
+	if _worlds != null and _menu == null and not _is_dueling():
+		question = _worlds.duel.question()
+		if question.is_empty():
+			question = _worlds.invites.question()
 	if is_same(question, _question) or (question.is_empty() and _question.is_empty()):
 		return
 	_question = question
@@ -632,17 +714,6 @@ func _update_question() -> void:
 		_prompt_kind = "friend"
 		_hud.show_prompt(question.text, question.accept, "Not now")
 	elif _prompt_kind == "friend":
-		_close_prompt()
-
-
-func _on_opponent_in_range(player_id: String, distance_m: float) -> void:
-	_prompt_kind = "pvp"
-	_prompt_player = player_id
-	_hud.show_prompt("%s is %d m away." % [player_id, roundi(distance_m)], "Challenge")
-
-
-func _on_opponent_left_range(player_id: String) -> void:
-	if _prompt_kind == "pvp" and _prompt_player == player_id:
 		_close_prompt()
 
 
@@ -654,14 +725,10 @@ func _on_prompt_answered(accepted: bool) -> void:
 		open_menu("camp")
 	elif kind == "friend":
 		_question = {}
-		_worlds.invites.answer(question, accepted)
-	elif kind == "pvp":
-		var now := Time.get_unix_time_from_system()
-		if accepted:
-			var result := _pvp.request_duel(_prompt_player, now)
-			_hud.notify("Challenge sent." if result.ok else Messages.describe(result))
+		if question.kind == "duel":
+			_worlds.duel.answer(accepted)
 		else:
-			_pvp.decline_duel(_prompt_player, now)
+			_worlds.invites.answer(question, accepted)
 
 
 func _close_prompt() -> void:
@@ -671,11 +738,127 @@ func _close_prompt() -> void:
 	_hud.hide_prompt()
 
 
+# --- Other players ------------------------------------------------------------
+
+## A tap on another player opens their card.
+func _on_tapped(at: Vector2) -> void:
+	if _worlds == null or _is_dueling():
+		return
+	var found := -1
+	var nearest := TAP_REACH
+	for id: int in _worlds.others().ids():
+		var body := _worlds.others().body_of(id)
+		if body == null or _camera.is_position_behind(body.global_position):
+			continue
+		var feet := _camera.unproject_position(body.global_position)
+		var head := _camera.unproject_position(body.global_position + Vector3.UP * 2.3)
+		var beside := Geometry2D.get_closest_point_to_segment(at, feet, head).distance_to(at) - feet.distance_to(head) * 0.2
+		if beside < nearest:
+			nearest = beside
+			found = id
+	if found != -1:
+		_hud.card.open(_person_card(found))
+
+
+## What the card of another player says and offers. {} when they are gone.
+func _person_card(id: int) -> Dictionary:
+	var person := _worlds.hunter(id)
+	if person.is_empty():
+		return {}
+	var away := _flat_distance(person.at)
+	var text := "Level %d hunter with the %s, %d%% health.\n%s, %s." % [person.level, GameData.warrior(person.warrior).display_name, roundi(person.hp * 100.0),
+			GameData.world().regions[_streamer.biome_at(person.at)].display_name, "right here" if away < 15.0 else "%s away" % Messages.distance(away)]
+	var actions: Array[Dictionary] = [
+		{"text": "Duel", "act": _challenge.bind(id), "gold": true},
+		{"text": "Go to them", "act": func() -> void: _go_near(person.at), "enabled": away > 15.0},
+	]
+	if _is_hosting():
+		actions.append({"text": "Send home", "act": _worlds.send_home.bind(id), "sure": true})
+	return {"title": person.name, "face": person.warrior, "text": text, "actions": actions}
+
+
+func _flat_distance(to: Vector3) -> float:
+	return Vector2(to.x - _player.global_position.x, to.z - _player.global_position.z).length()
+
+
+func _challenge(id: int) -> void:
+	var person := _worlds.hunter(id)
+	if person.is_empty():
+		return
+	if not _streamer.biome_at(person.at) in _profile.unlocked_regions:
+		_hud.notify("%s is in a region that you have not unlocked. Let them come to you." % person.name)
+		return
+	_worlds.duel.ask(id)
+
+
+## The duel is where the one who said yes stands.
+func _on_called_over(at: Vector3) -> void:
+	if not _go_near(at, 7.0, 10.0):
+		_worlds.duel.quit()
+
+
+func _squad_condition() -> Dictionary:
+	_store_hp()
+	var shares: Array = _profile.squad.map(func(id: String) -> float: return float(_profile.owned_warriors[id].hp_ratio))
+	return {"standing": shares.filter(func(share: float) -> bool: return share > 0.0).size(), "size": shares.size(),
+			"share": shares.reduce(func(sum: float, share: float) -> float: return sum + share, 0.0) / maxi(1, shares.size())}
+
+
+func _on_duel_changed() -> void:
+	var duel := _worlds.duel
+	if _ring != null and not duel.is_on():
+		_ring.queue_free()
+		_ring = null
+	elif _ring == null and duel.is_on():
+		_hud.card.hide()
+		_ring = Ring.new()
+		add_child(_ring)
+		_ring.draw_around(duel.middle, float(Duel.rules().ring_radius_m), _streamer.ground_height, Color("#ff5a3c"))
+	if duel.state == Duel.FIGHTING:
+		_hud.shout("Fight!")
+
+
+## The countdown, and then how the rival is doing.
+func _update_duel() -> void:
+	if not _is_dueling():
+		_hud.hide_rival()
+		return
+	var duel := _worlds.duel
+	var person := _worlds.hunter(duel.rival)
+	if duel.state == Duel.COUNTING:
+		_hud.shout(str(duel.seconds_left()), 0.5)
+	_hud.show_rival(duel.rival_name, person.get("hp", 0.0), duel.rival_squad.standing, duel.rival_squad.size,
+			"%d:%02d" % [duel.seconds_left() / 60, duel.seconds_left() % 60] if duel.state == Duel.FIGHTING else "", "Give up")
+
+
+func _on_duel_won(called: String, items: Array[Dictionary]) -> void:
+	var got := PvpLoot.pick_up(_profile, items)
+	Progression.grant_player_xp(_profile, "pvp_win")
+	_hud.shout("You win!", 2.5)
+	_hud.notify("You beat %s! %s" % [called, "They had nothing to drop." if got.is_empty() else "+" + ", +".join(got.map(PvpLoot.describe))])
+	_after_duel()
+
+
+func _on_duel_lost(called: String, items: Array[Dictionary]) -> void:
+	_hud.shout("You lost", 2.5)
+	_hud.notify("%s beat you. %s" % [called, "You had nothing to drop." if items.is_empty() else "You dropped " + ", ".join(items.map(PvpLoot.describe)) + "."])
+	_after_duel()
+
+
+func _after_duel() -> void:
+	_save()
+	if _cloud != null:
+		_cloud.soon()
+
+
 # --- Menus and saving ---------------------------------------------------------
 
 func open_menu(menu: String) -> void:
 	if menu == "graphics":
 		_next_graphics()
+		return
+	if _is_dueling():
+		_hud.notify("Not in the middle of a duel.")
 		return
 	if menu == "lobby":
 		_leave_to_lobby()
@@ -689,10 +872,14 @@ func open_menu(menu: String) -> void:
 		_menu.sampler = _streamer.sampler
 		_menu.player_uv = _streamer.sampler.to_uv(_player.global_position.x, _player.global_position.z)
 		_menu.look = _look_around
+		_menu.solids_around = _vegetation.obstacles.within
+		_menu.hunter_card = _person_card
 		_menu.travel_requested.connect(func(region: String) -> void:
 			close_menu()
 			travel_to(region))
 		_menu.region_unlocked.connect(func(_region: String) -> void: _mist_center = Vector3.INF)
+	elif menu == "squad":
+		_menu.in_fight = is_fighting()
 	elif menu == "friends" and _worlds != null:
 		_menu.worlds = _worlds
 		_menu.invites = _worlds.invites

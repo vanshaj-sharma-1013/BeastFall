@@ -10,10 +10,16 @@ const ShardUnlock := preload("res://systems/shard_unlock.gd")
 const EconomyShop := preload("res://systems/economy_shop.gd")
 const Messages := preload("res://ui/messages.gd")
 
+## Set by the world while enemies are after the player. Nobody is healed here then, or a fight could be
+## paused to heal the whole squad.
+var in_fight := false
+
 
 func _ready() -> void:
 	SaveManager.ensure_current()
 	%CloseButton.pressed.connect(closed.emit)
+	if in_fight:
+		%Message.text = Messages.TEXT.in_fight
 	_refresh()
 
 
@@ -37,8 +43,8 @@ func _add_row(profile: Dictionary, entry: Dictionary) -> void:
 		info += "\nLevel %d, %d%% health" % [state.level, roundi(state.hp_ratio * 100)]
 		var hurt: bool = state.hp_ratio < 1.0
 		controls = [
-			Messages.button("Feed (%d)" % profile.meat, _heal.bind(id, "meat"), hurt and profile.meat > 0),
-			Messages.button("Potion (%d)" % profile.potions.health, _heal.bind(id, "potion"), hurt and profile.potions.health > 0),
+			Messages.button("Feed (%d)" % profile.meat, _heal.bind(id, "meat"), hurt and profile.meat > 0 and not in_fight),
+			Messages.button("Potion (%d)" % profile.potions.health, _heal.bind(id, "potion"), hurt and profile.potions.health > 0 and not in_fight),
 			Messages.button("XP (%d)" % profile.potions.xp, _use_xp.bind(id), profile.potions.xp > 0),
 			Messages.button("Remove" if id in profile.squad else "Add", _toggle.bind(id)),
 		]
@@ -89,7 +95,9 @@ func _convert(id: String) -> void:
 
 
 func _heal(id: String, item: String) -> void:
-	if item == "meat":
+	if in_fight:
+		_finish(GameData.fail("in_fight"))
+	elif item == "meat":
 		_finish(EconomyShop.feed_warrior(SaveManager.current, id, false, int(Time.get_unix_time_from_system())))
 	else:
 		_finish(EconomyShop.use_health_potion(SaveManager.current, id))

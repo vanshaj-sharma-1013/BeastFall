@@ -7,6 +7,8 @@ const PROPS := preload("res://world/art/props.scn")
 
 ## Chunks are split into this many cells a side. The camera shows or hides whole cells.
 const CELLS := 4
+## How densely things grow is looked up on a grid this wide, and between its points in between.
+const LOOKUP_M := 10.0
 ## Floats per instance: a 3x4 transform, a colour (always white) and four custom values.
 ## The Compatibility renderer feeds shaders junk vertex colours unless instances carry a colour.
 const STRIDE := 20
@@ -56,11 +58,20 @@ static func scatter(sampler: RefCounted, coord: Vector2i, chunk_size: float, eve
 		cells.append({"mid": origin + Vector2(i % CELLS + 0.5, i / CELLS + 0.5) * cell_size, "meshes": {}, "cards": [], "solids": []})
 	var world := GameData.world()
 	var sheet := cards()
+	var side := int(chunk_size / LOOKUP_M) + 1
+	var growing: Array[Color] = []
+	for gz in side:
+		for gx in side:
+			growing.append(sampler.growing_at(origin.x + gx * LOOKUP_M, origin.y + gz * LOOKUP_M))
+	var open: Dictionary = sampler.clearings.around(origin.x + 1.0, origin.y + 1.0)
 	for layer: String in CHANNELS:
 		var rules: Dictionary = world.plant_layers[layer]
 		if not everything and not rules.seen_from_afar:
 			continue
 		var channel: int = CHANNELS[layer]
+		var density := PackedFloat32Array()
+		for color in growing:
+			density.append(color[channel])
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([coord, layer])
 		var count := int(chunk_size / float(rules.spacing_m))
@@ -75,7 +86,13 @@ static func scatter(sampler: RefCounted, coord: Vector2i, chunk_size: float, eve
 				var size_roll := rng.randf()
 				var shade := rng.randf()
 				var turn := rng.randf() * TAU
-				if chance >= sampler.plants_at(x, z)[channel]:
+				var u := (x - origin.x) / LOOKUP_M
+				var v := (z - origin.y) / LOOKUP_M
+				var at := int(v) * side + int(u)
+				var thick := lerpf(lerpf(density[at], density[at + 1], u - int(u)), lerpf(density[at + side], density[at + side + 1], u - int(u)), v - int(v))
+				if chance >= thick:
+					continue
+				if not open.is_empty() and chance >= thick * sampler.clearings.growth(open, x, z):
 					continue
 				var plant := _choose(world.regions[sampler.biome_at(x, z)].plants.get(layer, []), pick)
 				if plant.is_empty():

@@ -53,8 +53,8 @@ func _initialize() -> void:
 	SaveManager.save_dir = TEST_SAVE_DIR
 	_wipe_test_saves()
 	for test: Callable in [test_files, test_roster, test_combat, test_energy_caps, test_pack_gating, test_normal_wildlife,
-			test_wild_groups, test_compass, test_nearby_map, test_conversion, test_pvp_loot, test_pvp_proximity, test_shop, test_consumables, test_regions,
-			test_kingdom, test_factory_offline, test_raid, test_raid_settlement, test_save, test_world, test_terrain, test_damage_rules,
+			test_wild_groups, test_compass, test_nearby_map, test_conversion, test_pvp_loot, test_shop, test_consumables, test_regions,
+			test_kingdom, test_factory_offline, test_raid, test_raid_settlement, test_save, test_world, test_terrain, test_trails, test_damage_rules,
 			test_plants, test_graphics, test_rig]:
 		_group = test.get_method()
 		test.call()
@@ -76,6 +76,12 @@ func _initialize() -> void:
 	test_own_condition()
 	_group = "test_attack_reach"
 	await test_attack_reach()
+	_group = "test_lunge"
+	await test_lunge()
+	_group = "test_standing"
+	await test_standing()
+	_group = "test_zoom"
+	test_zoom()
 	_group = "test_sprint"
 	test_sprint()
 	_group = "test_touch"
@@ -321,6 +327,15 @@ func test_nearby_map() -> void:
 	var shown := NearbyMap.within_range(here, things)
 	check(shown.size() == 5, "only what is close enough shows, however high it is")
 	check(shown[2].place.y < 0.0 and shown[3].place.x > 0.0, "north is up and east is right")
+	# The ground on it: the worn camp in the middle, and trees of the jungle around.
+	var ground := ChunkStreamer.Sampler.new(ChunkStreamer.WORLD_SIZE_KM)
+	var camp := ground.region_center("jungle")
+	var picture := NearbyMap.paint(ground, camp, reach, [{"at": Vector2(camp.x + reach * 0.5, camp.z), "reach": 0.5, "hull": PackedVector2Array()}])
+	@warning_ignore("integer_division")
+	var middle := picture.get_pixel(NearbyMap.DOTS / 2, NearbyMap.DOTS / 2)
+	@warning_ignore("integer_division")
+	var tree := picture.get_pixel(NearbyMap.DOTS * 3 / 4, NearbyMap.DOTS / 2)
+	check(middle.r > middle.g and tree.g > tree.r and tree.get_luminance() < 0.3, "the map shows the camp %s and a tree %s" % [middle, tree])
 	var texts := NearbyMap.names(shown).map(func(entry: Dictionary) -> String: return entry.text)
 	texts.sort()
 	check(texts == ["Raccoon pack", "Wild Boar", "Wild Boar x2"], "each group has one name: %s" % [texts])
@@ -350,8 +365,9 @@ func test_pvp_loot() -> void:
 		loser.potions = {"health": 6, "xp": 3}
 		var before: Dictionary = loser.duplicate(true)
 		var winner_before: Dictionary = winner.duplicate(true)
-		var result := PvpLoot.resolve_loot(winner, loser, ["close", "standard", "decisive"][i % 3], rng)
-		sizes[result.items.size()] = true
+		var dropped := PvpLoot.drop(loser, ["close", "standard", "decisive"][i % 3], rng)
+		check(PvpLoot.pick_up(winner, dropped) == dropped, "the winner gets all of it")
+		sizes[dropped.size()] = true
 		check(loser.owned_warriors == before.owned_warriors and loser.shards.converted == before.shards.converted, "owned warriors and converted shards are immune")
 		check(winner.owned_warriors.is_empty() and winner.shards.converted.is_empty(), "winner gains no converted assets")
 		for id: String in before.shards.unconverted:
@@ -360,7 +376,7 @@ func test_pvp_loot() -> void:
 			check(lost == int(winner.shards.unconverted.get(id, 0)), "shards are conserved")
 		check(loser.coins >= 800 and loser.coins + winner.coins == before.coins + winner_before.coins, "coins are partial and conserved")
 		check(loser.meat > 0 and loser.potions.health > 0 and loser.potions.xp > 0, "nothing is emptied")
-		for item: Dictionary in result.items:
+		for item: Dictionary in dropped:
 			types[item.type] = true
 	check(sizes.has(1) and sizes.has(2) and sizes.has(3) and sizes.size() == 3, "1 to 3 items")
 	check(types.size() == 4, "every loot type appears")
@@ -371,33 +387,30 @@ func test_pvp_loot() -> void:
 		var loser := make_profile("loser")
 		loser.shards.unconverted = {"lynx": 10}
 		loser.coins = 100
-		PvpLoot.resolve_loot(make_profile("winner"), loser, "decisive", rng)
+		PvpLoot.drop(loser, "decisive", rng)
 		check(loser.shards.unconverted.lynx >= 5 and loser.coins >= 50, "hard limit holds")
 	GameData.reload()
+	var rich := make_profile("rich")
+	rich.coins = 1000000
+	rich.shards.unconverted = {"lynx": 5000}
+	var most: Dictionary = GameData.economy().pvp.loot_pool
+	for i in 50:
+		for item: Dictionary in PvpLoot.drop(rich.duplicate(true), "decisive", rng):
+			check(item.amount <= int(most[item.type].most), "nobody loses a fortune in one duel: %d %s" % [item.amount, item.id])
+	# What another phone sends is only believed within the rules.
+	var greedy := make_profile("greedy")
+	var before_all: Dictionary = greedy.duplicate(true)
+	var got := PvpLoot.pick_up(greedy, [{"type": "coins", "id": "coins", "amount": 999999999}, {"type": "coins", "id": "coins", "amount": 5}, {"type": "coins", "id": "level", "amount": 9},
+			{"type": "level", "id": "level", "amount": 50}, {"type": "shards", "id": "unicorn", "amount": 5}, {"type": "shards", "id": "lynx", "amount": 4}, {"type": "meat", "id": "meat", "amount": -3}])
+	check(got.size() == 2 and greedy.coins == before_all.coins + int(most.coins.most) and greedy.level == before_all.level, "a made-up haul is cut down: %s" % [got])
+	check(greedy.shards.unconverted == {"lynx": 4} and greedy.meat == before_all.meat, "and nonsense is left out")
+	check(PvpLoot.describe(got[1]) == "4 Lynx shards" and PvpLoot.describe({"type": "potions", "id": "health", "amount": 1}) == "1 health potion", "loot has a name")
+	check(PvpLoot.outcome(0.1) == "close" and PvpLoot.outcome(0.5) == "standard" and PvpLoot.outcome(1.0) == "decisive", "a clear win brings more")
 	var broke := make_profile("broke")
 	broke.coins = 0
 	broke.meat = 0
 	broke.potions = {"health": 0, "xp": 0}
-	check(PvpLoot.resolve_loot(make_profile("w"), broke, "decisive", rng).items.is_empty(), "nothing to take is fine")
-	check_error(PvpLoot.resolve_loot(broke, broke, "close", rng), "same_player")
-
-
-func test_pvp_proximity() -> void:
-	var pvp := PvpLoot.new()
-	var seen: Array[String] = []
-	pvp.opponent_in_range.connect(func(id: String, _d: float) -> void: seen.append(id))
-	pvp.update_nearby(Vector3.ZERO, {"near": Vector3(50, 0, 0), "far": Vector3(50.5, 0, 0)}, 0.0)
-	pvp.update_nearby(Vector3.ZERO, {"near": Vector3(49, 0, 0), "far": Vector3(50.5, 0, 0)}, 1.0)
-	check(seen == (["near"] as Array[String]), "prompts once, only inside 50 m")
-	check_error(pvp.request_duel("far", 1.0), "out_of_range")
-	check(pvp.request_duel("near", 1.0).ok and pvp.accept_duel("near").ok, "duel can start")
-	check_error(pvp.accept_duel("near"), "no_pending_request")
-	pvp.decline_duel("near", 2.0)
-	check_error(pvp.request_duel("near", 3.0), "cooldown")
-	check(pvp.request_duel("near", 100.0).ok, "can ask again after the cooldown")
-	pvp.update_nearby(Vector3.ZERO, {"near": Vector3(10, 0, 0)}, 200.0)
-	check_error(pvp.accept_duel("near"), "no_pending_request")
-	pvp.free()
+	check(PvpLoot.drop(broke, "decisive", rng).is_empty(), "nothing to take is fine")
 
 
 func test_shop() -> void:
@@ -751,7 +764,7 @@ func test_attacks() -> void:
 	check(marked > plain, "summons hit marked targets harder")
 	for health in dummies:
 		health.body.global_position = Vector3(0, 0, 50)
-	check(not combat.can_use(hero, CombatMath.attack_for("fang", 3)) and combat.last_refusal != "", "lock-on skills need a target in range")
+	check(combat.can_use(hero, CombatMath.attack_for("fang", 3)) and combat.last_refusal == "", "a skill still goes off with nobody in reach")
 	var spat: Node = dummy.call(Vector3(0, 0, 4.0), "wild", "claw")
 	var spitter: Node = dummy.call(Vector3(0, 0, -60), "player", "venom")
 	spitter.attack = 50.0
@@ -1001,6 +1014,112 @@ func test_attack_reach() -> void:
 		check(is_equal_approx(hits.get(lane.health, 0.0), lane.damage), "%s: hits for %.1f, not %.1f" % [lane.name, hits.get(lane.health, 0.0), lane.damage])
 		lane.warrior.queue_free()
 		lane.body.queue_free()
+	combat.queue_free()
+
+
+## Nobody leans back: not in the world, and not in the lobby, in any habit. Ears change nothing at rest.
+func test_standing() -> void:
+	var clips := load(GameData.table("roster_manifest").rig.clip_library) as AnimationLibrary
+	check(clips.get_animation("spin").length >= 2.5, "the whirlwind turns as long as it hits")
+	var table: Dictionary = GameData.table("lobby_poses")
+	for entry: Dictionary in GameData.warriors():
+		var id: String = entry.id
+		check(table.warriors.has(id), "%s has a stance of its own" % id)
+		var pose: Dictionary = table.warriors[id]
+		for part: Dictionary in [pose] + pose.habits:
+			for side: String in ["left", "right"]:
+				check(not part.has(side) or table.hands.has(part[side]), "%s: the hands know %s" % [id, part.get(side, "")])
+			var bow := 0.0
+			for bone: String in ["Hips", "Spine", "Chest"]:
+				bow += float(pose.get("body", {}).get(bone, [0])[0]) + (float(part.get("body", {}).get(bone, [0])[0]) if part != pose else 0.0)
+			check(bow >= 0.0, "%s never bends backwards (%.0f degrees)" % [id, bow])
+		if not ResourceLoader.exists(entry.glb_path):
+			continue
+		var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+		warrior.warrior_id = id
+		warrior.showcase = true
+		root.add_child(warrior)
+		for frame in 50:
+			await process_frame
+		var skeleton := warrior.find_child("GeneralSkeleton", true, false) as Skeleton3D
+		var at := func(bone: String) -> Vector3: return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+		var feet: Vector3 = (at.call("LeftFoot") + at.call("RightFoot")) * 0.5
+		var lean: Vector3 = at.call("Head") - feet
+		check(rad_to_deg(atan2(lean.z, lean.y)) > -4.0, "%s stands straight (%.1f degrees)" % [id, rad_to_deg(atan2(lean.z, lean.y))])
+		check((skeleton.find_bone("LeftEar") != -1) == pose.has("ears"), "%s has the ears it should" % id)
+		warrior.queue_free()
+
+
+## Pinching zooms within its limits, is remembered, and leaves walking and looking alone.
+func test_zoom() -> void:
+	const ViewZoom := preload("res://systems/view_zoom.gd")
+	ViewZoom.path = TEST_SAVE_DIR.path_join("view.cfg")
+	ViewZoom._percent = -1.0
+	check(ViewZoom.percent() == 100 and is_equal_approx(ViewZoom.distance_scale(), 1.0), "the zoom starts at 100%")
+	var hud: Control = (load("res://ui/hud.gd") as GDScript).new()
+	hud.size = Vector2(1440, 648)
+	root.add_child(hud)
+	var turned := [0]
+	hud.look_dragged.connect(func(_by: Vector2) -> void: turned[0] += 1)
+	hud.pinched.connect(ViewZoom.change)
+	hud.pinch_ended.connect(ViewZoom.keep)
+	var send := func(event: InputEvent, finger: int, at: Vector2) -> void:
+		event.index = finger
+		event.position = at
+		hud._input(event)
+	var down := func(finger: int, at: Vector2, pressed: bool) -> void:
+		var event := InputEventScreenTouch.new()
+		event.pressed = pressed
+		send.call(event, finger, at)
+	for start: Vector2 in [Vector2(600, 300), Vector2(250, 500)]: # The second one is where the stick starts.
+		ViewZoom._percent = 100.0
+		down.call(0, start, true)
+		down.call(1, start + Vector2(200, 0), true)
+		send.call(InputEventScreenDrag.new(), 1, start + Vector2(260, 0))
+		check(ViewZoom.percent() == 130 and turned[0] == 0 and hud.stick == Vector2.ZERO, "fingers apart from %s bring the warrior closer (%d%%)" % [start, ViewZoom.percent()])
+		send.call(InputEventScreenDrag.new(), 1, start + Vector2(160, 0))
+		check(ViewZoom.percent() == 80, "fingers together show more of the world (%d%%)" % ViewZoom.percent())
+		down.call(0, start, false)
+		down.call(1, start, false)
+	ViewZoom._percent = -1.0
+	check(ViewZoom.percent() == 80, "the phone remembers the zoom")
+	ViewZoom.change(100.0)
+	check(ViewZoom.percent() == int(ViewZoom.rules().max), "there is a closest")
+	ViewZoom.change(0.001)
+	check(ViewZoom.percent() == int(ViewZoom.rules().min), "and a furthest")
+	hud.queue_free()
+
+
+## The lynx's skill (executioner's bite) used with nobody near: it lunges ahead and bites what it reaches.
+## With a target in reach it leaps at the target instead.
+func test_lunge() -> void:
+	var combat: CombatSystem = CombatSystem.new()
+	root.add_child(combat)
+	var hits := {}
+	combat.hit_landed.connect(func(target: Node, amount: float, _by: Node) -> void: hits[target] = amount)
+	var warrior: Node3D = (load("res://characters/base_warrior.tscn") as PackedScene).instantiate()
+	warrior.warrior_id = "lynx"
+	warrior.combat = combat
+	root.add_child(warrior)
+	warrior.global_position = Vector3.ZERO
+	warrior.face(Vector3.BACK)
+	warrior.stamina = 100.0
+	var body := Node3D.new()
+	root.add_child(body)
+	body.global_position = Vector3(0, 0, 5.0) # Ahead, just beyond the bite's 4.5 m reach.
+	var health: Node = Health.new()
+	health.body = body
+	body.add_child(health)
+	health.setup(4000.0, 5.0, 10.0, "pack", "wild")
+	check(combat.can_use(warrior, CombatMath.attack_for("fang", 3)), "nobody in reach at the start")
+	check(warrior.try_slot(3), "the lynx's skill starts with nobody in reach")
+	for frame in 90:
+		await physics_frame
+	check(warrior.global_position.distance_to(Vector3.ZERO) > 2.0, "it lunges forward (%.2f m)" % warrior.global_position.distance_to(Vector3.ZERO))
+	check(hits.has(health), "and bites the target it reaches")
+	check(warrior.cooldown_left(3) > 0.0, "the skill goes on cooldown")
+	warrior.queue_free()
+	body.queue_free()
 	combat.queue_free()
 
 
@@ -1453,8 +1572,10 @@ func _planted_speed(player: AnimationPlayer, skeleton: Skeleton3D, clip: String,
 
 
 func test_terrain() -> void:
-	var sampler := ChunkStreamer.Sampler.new(6.0)
+	var sampler := ChunkStreamer.Sampler.new(ChunkStreamer.WORLD_SIZE_KM)
+	var size := sampler.size_m
 	var world := GameData.world()
+	check(size == 30000.0, "the island is 30 km wide")
 	# The height map keeps 16 bits: neighbouring metres differ by centimetres, not by steps.
 	var jumps := 0
 	var center := sampler.region_center("jungle")
@@ -1470,17 +1591,84 @@ func test_terrain() -> void:
 		check(spot.y > sampler.sea_y + 1.0 and not sampler.is_lava(spot.x, spot.z), "%s camp is dry, safe land" % region)
 		check(Vector2(view[0], view[1]).distance_to(Vector2(world.regions[region].center[0], world.regions[region].center[1])) > 0.03, "%s faces a landmark" % region)
 	# The map's lava rivers, crater and snow lakes are where the drawing put them.
-	check(sampler.is_lava((0.776 - 0.5) * 6000.0, (0.241 - 0.5) * 6000.0), "the volcano crater holds lava")
-	check(sampler.biome_at((0.45 - 0.5) * 6000.0, (0.14 - 0.5) * 6000.0) == "snow", "the lakes sit in the snow")
-	var weights := sampler.weights_at((0.25 - 0.5) * 6000.0, (0.40 - 0.5) * 6000.0)
+	check(sampler.is_lava((0.776 - 0.5) * size, (0.241 - 0.5) * size), "the volcano crater holds lava")
+	check(sampler.biome_at((0.45 - 0.5) * size, (0.14 - 0.5) * size) == "snow", "the lakes sit in the snow")
+	check(not sampler.is_lava((0.55 - 0.5) * size, (0.17 - 0.5) * size), "and their ice carries")
+	var weights := sampler.weights_at((0.25 - 0.5) * size, (0.40 - 0.5) * size)
 	check(weights.r > 0.3, "jungle floor is grassy")
-	var dunes := sampler.weights_at((0.5 - 0.5) * 6000.0, (0.80 - 0.5) * 6000.0)
+	var dunes := sampler.weights_at((0.5 - 0.5) * size, (0.80 - 0.5) * size)
 	check(dunes.g > 0.5, "desert floor is sand")
+	# What walkers are told about the ground is what the finest mesh shows.
+	var streamer := ChunkStreamer.new()
+	streamer.sampler = sampler
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 3
+	var apart := 0.0
+	for i in 500:
+		var spot := center + Vector3(dice.randf_range(-900, 900), 0, dice.randf_range(-900, 900))
+		apart = maxf(apart, absf(streamer.ground_height(spot) - sampler.ground_height(spot.x, spot.z)))
+	check(apart < 0.01, "walkers stand on the ground that is drawn (%.3f m off)" % apart)
+	check(streamer._known.size() <= ChunkStreamer.KNOWN_MOST, "and it does not remember without end")
+	streamer.free()
+
+
+## Walks along every trail both ways, two metres at a time: nothing on them may be too steep, too deep or lava.
+func test_trails() -> void:
+	var streamer := ChunkStreamer.new()
+	streamer.sampler = ChunkStreamer.Sampler.new(ChunkStreamer.WORLD_SIZE_KM)
+	var size := streamer.sampler.size_m
+	var steepest := 0.0
+	var limit := float(GameData.combat().movement.max_climb_deg)
+	var bad := {}
+	var length := 0.0
+	for trail: Array in GameData.table("trails").trails:
+		var last := Vector3.INF
+		for i in trail.size() - 1:
+			var from := Vector2(trail[i][0] - 0.5, trail[i][1] - 0.5) * size
+			var to := Vector2(trail[i + 1][0] - 0.5, trail[i + 1][1] - 0.5) * size
+			var steps := maxi(1, ceili(from.distance_to(to) / 2.0))
+			length += from.distance_to(to)
+			for k in steps:
+				var flat := from.lerp(to, float(k) / steps)
+				var at := Vector3(flat.x, 0, flat.y)
+				at.y = streamer.ground_height(at)
+				if not streamer.is_firm(at):
+					bad["not firm at %s" % [(flat / size + Vector2(0.5, 0.5)).snappedf(0.001)]] = true
+				if last != Vector3.INF:
+					var run := Vector2(at.x - last.x, at.z - last.z).length()
+					if run > 0.5:
+						var steep := rad_to_deg(atan(absf(at.y - last.y) / run))
+						steepest = maxf(steepest, steep)
+						if steep > limit - 4.0:
+							bad["%.0f degrees at %s" % [steep, (flat / size + Vector2(0.5, 0.5)).snappedf(0.001)]] = true
+				last = at
+	streamer.free()
+	check(bad.is_empty(), "every trail can be walked (%.0f km, steepest %.0f degrees) %s" % [length / 1000.0, steepest, bad.keys().slice(0, 12)])
+	check(length > 60000.0, "trails lead across the island")
+	# From every camp, gate and base plot a trail leads on.
+	var ends: Array[Vector2] = []
+	for trail: Array in GameData.table("trails").trails:
+		for point: Array in trail:
+			ends.append(Vector2(point[0], point[1]) * size)
+	var places := {}
+	for region: String in GameData.world().regions:
+		var c: Array = GameData.world().regions[region].center
+		places["%s camp" % region] = Vector2(c[0], c[1])
+	for plot: Dictionary in GameData.kingdom().plots:
+		var c: Array = GameData.world().regions[plot.region].center
+		places[plot.id] = Vector2(c[0] + plot.offset[0], c[1] + plot.offset[1])
+	for gate: Dictionary in GameData.table("gates").gates:
+		places[gate.id] = Vector2(gate.at[0], gate.at[1])
+	for place: String in places:
+		var near := INF
+		for end in ends:
+			near = minf(near, end.distance_to(places[place] * size))
+		check(near < 60.0, "a trail leads to %s (%.0f m away)" % [place, near])
 
 
 func test_plants() -> void:
-	var sampler := ChunkStreamer.Sampler.new(6.0)
-	var chunk := Vector2i(floori((0.26 - 0.5) * 6000.0 / 160.0), floori((0.42 - 0.5) * 6000.0 / 160.0))
+	var sampler := ChunkStreamer.Sampler.new(ChunkStreamer.WORLD_SIZE_KM)
+	var chunk := Vector2i(floori((0.294 - 0.5) * sampler.size_m / 160.0), floori((0.40 - 0.5) * sampler.size_m / 160.0))
 	var first := PlantScatter.scatter(sampler, chunk, 160.0, true)
 	var again := PlantScatter.scatter(sampler, chunk, 160.0, true)
 	var far := PlantScatter.scatter(sampler, chunk, 160.0, false)

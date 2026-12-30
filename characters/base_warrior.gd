@@ -12,8 +12,9 @@ signal knocked_out
 signal resting_hurt(id: String, share: float)
 ## Hook for face rigs. Models with an "expr_<name>" blend shape are driven automatically.
 signal expression_changed(expression: String, weight: float)
-## A combat move, flinch or knock-out started, so other players can be shown the same.
-signal move_played(move: String, hits_in: float, rate: float)
+## A combat move, flinch or knock-out started, so other players can be shown the same. `slot` is the
+## attack slot when it is the start of an attack, otherwise 0.
+signal move_played(move: String, hits_in: float, rate: float, slot: int)
 
 const GameData := preload("res://systems/game_data.gd")
 const CombatMath := preload("res://systems/combat_math.gd")
@@ -22,6 +23,9 @@ const PlaceholderRig := preload("res://characters/placeholder_rig.gd")
 const Health := preload("res://systems/health.gd")
 const FootPlacement := preload("res://characters/foot_placement.gd")
 const ActionQueue := preload("res://characters/action_queue.gd")
+const LobbyPose := preload("res://characters/lobby_pose.gd")
+const Ears := preload("res://characters/ears.gd")
+const Posture := preload("res://characters/posture.gd")
 
 ## Places in the animation tree (made by tools/art/warrior_scene.gd).
 const PLAYBACK := "parameters/locomotion/playback"
@@ -66,6 +70,9 @@ var water_y := -INF
 @export var careful_feet := false
 ## Team used to tell friend from foe: "player" or "wild".
 var team := "player"
+## Set before the warrior enters the tree when it is shown in the lobby or browser: it stands with its own
+## posture and little movements from data/lobby_poses.json. Never set in the world.
+var showcase := false
 ## Shows another player's warrior: it does nothing by itself and is only moved by mirror().
 var is_mirror := false
 ## What the body is doing: a state of the animation tree's locomotion.
@@ -214,11 +221,17 @@ func refresh_squad() -> void:
 	stamina = GameData.energy().stamina.max
 
 
+func change_team(new_team: String) -> void:
+	team = new_team
+	health.team = new_team
+
+
 ## Turns this warrior into a summoned helper of `caller` with a share of its health and attack.
 func make_summon(caller: Node, hp_share: float, attack_share: float) -> void:
 	team = caller.team
 	health.setup(caller.max_hp * hp_share, caller.defense, caller.attack * attack_share, category, team)
 	health.is_summon = true
+	health.for_show = caller.for_show
 	var ghost := StandardMaterial3D.new()
 	ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ghost.albedo_color = Color(0.55, 0.75, 1.0, 0.35)
@@ -377,7 +390,7 @@ func try_slot(slot: int) -> bool:
 	var animation = attack.animation
 	var hits_in := float(attack.get("impact_s", attack.get("windup_s", 0.0)))
 	_commit = hits_in + float(GameData.combat().input.follow_through_s)
-	play_combat(animation[combo] if animation is Array else animation, hits_in)
+	play_combat(animation[combo] if animation is Array else animation, hits_in, 1.0, slot)
 	_move_scale = float(attack.get("move_scale", 1.0))
 	slot_used.emit(slot, attack, combo)
 	if combat != null:
@@ -429,7 +442,7 @@ func _on_damaged(_amount: float, _attacker: Node, type: String) -> void:
 
 ## Staggering interrupts whatever the warrior was doing for as long as it lasts.
 func _on_status_added(status: String, seconds: float) -> void:
-	if status == "stagger" and not is_ko():
+	if status == "stagger" and not is_ko() and not is_mirror: # Another phone tells what its warriors do.
 		_roll_left = 0.0
 		play_combat("hit_react", 0.0, move_length("hit_react") / maxf(0.1, seconds))
 
@@ -447,8 +460,8 @@ func set_hp_ratio(ratio: float) -> void:
 ## Plays a combat move. `hits_in` stretches the wind-up so the blow lands after that many seconds.
 ## Standing still it uses the whole body. On the move the legs keep running, except for moves that
 ## need the legs, such as a stomp.
-func play_combat(move: String, hits_in := 0.0, rate := 1.0) -> void:
-	move_played.emit(move, hits_in, rate)
+func play_combat(move: String, hits_in := 0.0, rate := 1.0, slot := 0) -> void:
+	move_played.emit(move, hits_in, rate, slot)
 	if move == "ko":
 		_tree.set(LIFE, "down")
 		return
@@ -749,6 +762,7 @@ func _load_model() -> void:
 	_rig.add_child(model)
 
 	var skeleton := BoneValidator.find_node_of_type(model, "Skeleton3D") as Skeleton3D
+	Posture.straighten(model, skeleton, float(entry.get("upright_deg", 0.0)))
 	_feet = null
 	if careful_feet and skeleton != null:
 		_feet = FootPlacement.new()
@@ -758,6 +772,13 @@ func _load_model() -> void:
 		if not _feet.prepare(skeleton):
 			_feet.queue_free()
 			_feet = null
+	if showcase and skeleton != null:
+		var poses := GameData.table("lobby_poses")
+		Ears.attach(model, skeleton, poses.warriors.get(warrior_id, {}).get("ears", {}))
+		var poser := LobbyPose.new()
+		poser.setup(warrior_id, poses)
+		poser.busy = func() -> bool: return _move_left > 0.25
+		skeleton.add_child(poser)
 	var check := BoneValidator.validate_skeleton(skeleton)
 	for error: String in check.errors:
 		push_warning("%s: %s" % [warrior_id, error])

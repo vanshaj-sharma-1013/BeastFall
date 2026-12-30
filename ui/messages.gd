@@ -17,6 +17,7 @@ const TEXT := {
 	"empty_squad": "Pick at least one warrior.",
 	"google_not_set_up": "Google login is not ready yet. You can play as a guest.",
 	"full_health": "Already at full health.",
+	"in_fight": "No healing here in the middle of a fight. Use the Eat button, or get away first.",
 	"invite_gone": "That invite is too old. Ask again.",
 	"login_cancelled": "Login cancelled.",
 	"login_expired": "The login took too long. Please try again.",
@@ -66,6 +67,11 @@ static func describe(result: Dictionary) -> String:
 		"under_min_raid_warriors":
 			return "%d of %d warriors ready." % [result.count, result.min]
 	return TEXT.get(code, code.capitalize())
+
+
+## Such as "120 m" or "3.4 km".
+static func distance(metres: float) -> String:
+	return "%d m" % roundi(metres) if metres < 1000.0 else "%.1f km" % (metres / 1000.0)
 
 
 ## Room to leave on the left and right for a phone's camera notch, in screen units. The same on both

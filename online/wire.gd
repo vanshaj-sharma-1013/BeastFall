@@ -5,7 +5,7 @@ extends RefCounted
 ## a number: the host is 0. Times are in milliseconds on the clock of whoever they are about.
 
 const GameData := preload("res://systems/game_data.gd")
-const VERSION := 3
+const VERSION := 5
 const HOST := 0
 
 ## First byte of every message.
@@ -15,7 +15,13 @@ const HOST := 0
 ## SNAPSHOT: where everybody is. MOVE: what somebody did. FOUND, GONE: an animal came into or went out of
 ## view. HERD: where the animals are. ACT: an animal attacks, flinches or falls. BLOW: an animal hit them.
 ## REWARD: they helped to beat something. PACK: where the nearest pack is.
-enum { JOIN, WELCOME, STATE, SNAPSHOT, MOVE, ARRIVED, LEFT, FOUND, GONE, HERD, ACT, BLOW, REWARD, PACK }
+## Both ways: TO: something from one player to another, see to(). The host passes it on between visitors.
+enum { JOIN, WELCOME, STATE, SNAPSHOT, MOVE, ARRIVED, LEFT, FOUND, GONE, HERD, ACT, BLOW, REWARD, PACK, TO }
+## What one player says to another about a duel (online/duel.gd).
+## ASK. ANSWER: see Duel. READY: where they stand. SCORE: how their squad is doing, see put_squad().
+## TIME: it is up, and whether the one who hears this has lost. OVER: whoever says this has lost, and drops
+## these things. STOP: it is off.
+enum { ASK, ANSWER, READY, SCORE, TIME, OVER, STOP }
 ## Kinds of blow.
 enum { DAMAGE, DOT, STATUS }
 
@@ -61,21 +67,24 @@ static func get_state(from: StreamPeerBuffer) -> Dictionary:
 	return state if sane else {}
 
 
-static func put_move(out: StreamPeerBuffer, move: String, hits_in: float, rate: float) -> void:
+## "slot" is the attack slot when the move is the start of an attack, otherwise 0.
+static func put_move(out: StreamPeerBuffer, move: String, hits_in: float, rate: float, slot := 0) -> void:
 	out.put_utf8_string(move)
 	out.put_float(hits_in)
 	out.put_float(rate)
+	out.put_u8(slot)
 
 
 static func get_move(from: StreamPeerBuffer) -> Dictionary:
 	var move := get_text(from, 24)
-	if move.is_empty() or from.get_available_bytes() < 8:
+	if move.is_empty() or from.get_available_bytes() < 9:
 		return {}
 	var hits_in := from.get_float()
 	var rate := from.get_float()
+	var slot := from.get_u8()
 	if not is_finite(hits_in) or not is_finite(rate):
 		return {}
-	return {"move": move, "hits_in": clampf(hits_in, 0.0, 5.0), "rate": clampf(rate, 0.1, 10.0)}
+	return {"move": move, "hits_in": clampf(hits_in, 0.0, 5.0), "rate": clampf(rate, 0.1, 10.0), "slot": slot if slot <= 3 else 0}
 
 
 ## A blow: DAMAGE has its type in "text", the amount before defense in "a", armour piercing in "b" and a
@@ -98,6 +107,62 @@ static func get_blow(from: StreamPeerBuffer) -> Dictionary:
 	blow.push = Vector3(from.get_float(), 0.0, from.get_float())
 	var sane: bool = is_finite(blow.a) and is_finite(blow.b) and is_finite(blow.c) and blow.push.is_finite() and blow.a >= 0.0
 	return blow if sane else {}
+
+
+## A player as the others get to know them: their number, name and level.
+static func put_person(out: StreamPeerBuffer, id: int, called: String, level: int) -> void:
+	out.put_u16(id)
+	out.put_u8(clampi(level, 1, 255))
+	out.put_utf8_string(called)
+
+
+static func get_person(from: StreamPeerBuffer) -> Dictionary:
+	if from.get_available_bytes() < 7:
+		return {}
+	return {"id": from.get_u16(), "level": from.get_u8(), "name": get_text(from, 200).left(24)}
+
+
+## Starts a message to one player. For the host, `who` is whom a visitor means. For a visitor, it is whom
+## the message is from.
+static func to(who: int, message_: StreamPeerBuffer) -> StreamPeerBuffer:
+	var out := message(TO)
+	out.put_u16(who)
+	out.put_data(message_.data_array)
+	return out
+
+
+## How a squad is doing in a duel: warriors who can still fight, all of them, and the health they have left.
+static func put_squad(out: StreamPeerBuffer, squad: Dictionary) -> void:
+	out.put_u8(squad.standing)
+	out.put_u8(squad.size)
+	out.put_float(squad.share)
+
+
+static func get_squad(from: StreamPeerBuffer) -> Dictionary:
+	if from.get_available_bytes() < 6:
+		return {}
+	var squad := {"standing": from.get_u8(), "size": from.get_u8(), "share": from.get_float()}
+	return squad if is_finite(squad.share) and squad.standing <= squad.size else {}
+
+
+## Things that change hands: [{"type", "id", "amount"}].
+static func put_items(out: StreamPeerBuffer, items: Array) -> void:
+	out.put_u8(items.size())
+	for item: Dictionary in items:
+		out.put_utf8_string(item.type)
+		out.put_utf8_string(item.id)
+		out.put_u32(item.amount)
+
+
+static func get_items(from: StreamPeerBuffer) -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for i in from.get_u8() if from.get_available_bytes() > 0 else 0:
+		var item := {"type": get_text(from, 24), "id": get_text(from, 40), "amount": 0}
+		if from.get_available_bytes() < 4:
+			break
+		item.amount = from.get_u32()
+		items.append(item)
+	return items
 
 
 static func get_text(from: StreamPeerBuffer, most_bytes: int) -> String:

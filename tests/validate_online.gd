@@ -16,6 +16,7 @@ const Host := preload("res://online/host.gd")
 const Visit := preload("res://online/visit.gd")
 const Invites := preload("res://online/invites.gd")
 const Worlds := preload("res://online/worlds.gd")
+const Duel := preload("res://online/duel.gd")
 const Warrior := preload("res://characters/base_warrior.gd")
 const WARRIOR_SCENE := preload("res://characters/base_warrior.tscn")
 const StandInRooms := preload("res://tests/stand_in_rooms.gd")
@@ -32,7 +33,8 @@ var _failures := 0
 
 func _initialize() -> void:
 	await process_frame
-	var parts := {"rules": _test_rules, "meeting": _test_meeting, "hunt": _test_shared_hunt, "lost": _test_lost_connections, "trip": _test_there_and_back}
+	GameData.table("online_rules").api_url = "http://127.0.0.1:9" # Never the real server.
+	var parts := {"rules": _test_rules, "meeting": _test_meeting, "hunt": _test_shared_hunt, "duel": _test_duels, "lost": _test_lost_connections, "trip": _test_there_and_back}
 	var wanted := OS.get_cmdline_user_args()
 	_port += parts.keys().find(wanted[0]) if not wanted.is_empty() else 0
 	root.add_child(_streamer)
@@ -120,11 +122,19 @@ func _pass(role: String, room: String, called: String) -> Callable:
 	return func() -> Dictionary: return {"ok": true, "url": "ws://127.0.0.1:%d/%s/%s/%s" % [_port, role, room, called], "pass": "signed"}
 
 
-func _body(warrior: String, at: Vector3) -> Warrior:
+## Every phone shows a 3D world of its own. In one world, their warriors would hit each other directly.
+func _screen() -> SubViewport:
+	var screen := SubViewport.new()
+	screen.own_world_3d = true
+	root.add_child(screen)
+	return screen
+
+
+func _body(warrior: String, at: Vector3, on: Node) -> Warrior:
 	var body: Warrior = WARRIOR_SCENE.instantiate()
 	body.warrior_id = warrior
 	body.ground_height = _streamer.ground_height
-	root.add_child(body)
+	on.add_child(body)
 	body.global_position = at
 	body.snap_to_ground()
 	return body
@@ -132,11 +142,11 @@ func _body(warrior: String, at: Vector3) -> Warrior:
 
 ## A player at home, with the animals of their world. "loot" lists what they were paid for.
 func _open_world(called: String, warrior: String, at: Vector3) -> Dictionary:
-	var world := {"name": called, "host": Host.new(), "hunt": Hunt.new(), "spawner": Spawner.new(), "loot": [], "runs": false}
+	var world := {"name": called, "screen": _screen(), "host": Host.new(), "hunt": Hunt.new(), "spawner": Spawner.new(), "loot": [], "runs": false}
 	var host: Host = world.host
 	var hunt: Hunt = world.hunt
 	var spawner: Spawner = world.spawner
-	host.player = _body(warrior, at)
+	host.player = _body(warrior, at, world.screen)
 	host.room.get_pass = _pass("owner", called, called)
 	host.hunt.hunt = hunt
 	host.hunt.spawner = spawner
@@ -145,6 +155,8 @@ func _open_world(called: String, warrior: String, at: Vector3) -> Dictionary:
 	host.hunt.open_regions = GameData.world().region_order
 	hunt.combat = CombatSystem.new()
 	hunt.combat.ground_height = _streamer.ground_height
+	host.player.combat = hunt.combat
+	host.others.combat = hunt.combat
 	hunt.can_stand_at = host.hunt.can_stand_at
 	hunt.ground_height = _streamer.ground_height
 	hunt.slide = host.hunt.slide
@@ -166,25 +178,28 @@ func _open_world(called: String, warrior: String, at: Vector3) -> Dictionary:
 			hunt.update(1.0 / 60.0)
 	physics_frame.connect(step)
 	host.tree_exiting.connect(func() -> void: physics_frame.disconnect(step))
-	root.add_child(host)
+	world.screen.add_child(host)
 	return world
 
 
 ## Somebody who comes to the world of `room`. "ended" is why the visit was over, "earned" the loot.
 func _visit(room: String, called: String, warrior: String, at: Vector3) -> Dictionary:
-	var guest := {"name": called, "visit": Visit.new(), "entered": Vector3.INF, "ended": "", "earned": [], "said": []}
+	var guest := {"name": called, "screen": _screen(), "visit": Visit.new(), "entered": Vector3.INF, "ended": "", "earned": [], "said": []}
 	var visit: Visit = guest.visit
-	visit.player = _body(warrior, at)
+	visit.player = _body(warrior, at, guest.screen)
 	visit.host_name = room
 	visit.room.get_pass = _pass("visitor", room, called)
 	visit.herd.combat = CombatSystem.new()
 	visit.herd.ground_height = _streamer.ground_height
+	visit.herd.combat.ground_height = _streamer.ground_height
+	visit.player.combat = visit.herd.combat
+	visit.others.combat = visit.herd.combat
 	visit.add_child(visit.herd.combat)
 	visit.entered.connect(func(where: Vector3) -> void: guest.entered = where)
 	visit.ended.connect(func(reason: String) -> void: guest.ended = reason)
 	visit.said.connect(func(text: String) -> void: guest.said.append(text))
 	visit.herd.earned.connect(func(kind: String, leader: String) -> void: guest.earned.append([kind, leader]))
-	root.add_child(visit)
+	guest.screen.add_child(visit)
 	return guest
 
 
@@ -209,13 +224,11 @@ func _seen_by(guest: Dictionary, called: String) -> Warrior:
 
 
 func _go_away(world: Dictionary) -> void:
-	world.host.player.queue_free()
-	world.host.queue_free()
+	world.screen.queue_free()
 
 
 func _leave(guest: Dictionary) -> void:
-	guest.visit.player.queue_free()
-	guest.visit.queue_free()
+	guest.screen.queue_free()
 
 
 func _test_meeting() -> void:
@@ -246,8 +259,8 @@ func _test_meeting() -> void:
 	check(absf(wrapf(_seen(ana, "Ben").yaw() - ben.visit.player.yaw(), -PI, PI)) < 0.05, "facing the same way")
 
 	var shown := {"ana": [], "ben": []}
-	_seen(ana, "Ben").move_played.connect(func(move: String, _hits_in: float, _rate: float) -> void: shown.ana.append(move))
-	_seen_by(ben, "Ana").move_played.connect(func(move: String, _hits_in: float, _rate: float) -> void: shown.ben.append(move))
+	_seen(ana, "Ben").move_played.connect(func(move: String, _hits_in: float, _rate: float, _slot: int) -> void: shown.ana.append(move))
+	_seen_by(ben, "Ana").move_played.connect(func(move: String, _hits_in: float, _rate: float, _slot: int) -> void: shown.ben.append(move))
 	check(ben.visit.player.try_slot(1) and ana.host.player.try_slot(1), "both attack")
 	await _until(func() -> bool: return not shown.ana.is_empty() and not shown.ben.is_empty())
 	await _wait(0.4)
@@ -406,6 +419,181 @@ func _reward(animal: int, kind: String) -> StreamPeerBuffer:
 	return Wire.open(out.data_array)
 
 
+## This phone's side of duels. "news" lists what it told its player, "won" and "lost" what changed hands.
+func _duel_on(phone: Dictionary) -> Duel:
+	var duel := Duel.new()
+	var way: Node = phone.get("host", phone.get("visit"))
+	phone.merge({"duel": duel, "news": [], "won": [], "lost": [], "called": []})
+	duel.player = way.player
+	duel.others = func() -> Host.Others: return way.others
+	duel.own_number = func() -> int: return way.number if way is Visit else Wire.HOST
+	duel.is_busy = func() -> bool: return false
+	duel.has_arrived = func() -> bool: return true
+	duel.own_squad = func() -> Dictionary: return {"standing": int(not way.player.is_ko()), "size": 1, "share": way.player.hp_ratio()}
+	duel.drop = func(how: String) -> Array[Dictionary]: return [{"type": "coins", "id": how, "amount": 35}] as Array[Dictionary]
+	duel.tell.connect(way.tell)
+	way.told.connect(duel.on_message)
+	duel.said.connect(func(text: String) -> void: phone.news.append(text))
+	duel.won.connect(func(called: String, items: Array) -> void: phone.won.append([called, items]))
+	duel.lost.connect(func(called: String, items: Array) -> void: phone.lost.append([called, items]))
+	duel.called_over.connect(func(at: Vector3) -> void:
+		phone.called.append(at)
+		way.player.global_position = at + Vector3(8, 0, 0))
+	phone.screen.add_child(duel)
+	return duel
+
+
+func _number_of(phone: Dictionary, called: String) -> int:
+	var others: Host.Others = (phone.get("host", phone.get("visit"))).others
+	for id: int in others.ids():
+		if others.name_of(id) == called:
+			return id
+	return -1
+
+
+## Asks, says yes, and waits until both can fight.
+func _begin_duel(a: Dictionary, b: Dictionary) -> bool:
+	a.duel.ask(_number_of(a, b.name))
+	await _until(func() -> bool: return not b.duel.question().is_empty())
+	b.duel.answer(true)
+	await _until(func() -> bool: return a.duel.state == Duel.FIGHTING and b.duel.state == Duel.FIGHTING)
+	await _wait(0.2)
+	return a.duel.state == Duel.FIGHTING and b.duel.state == Duel.FIGHTING
+
+
+## Two players fight each other: asking, the countdown, blows, summons, and every way it can end.
+func _test_duels() -> void:
+	var rules: Dictionary = GameData.economy().pvp
+	rules.countdown_s = 0.3
+	var ana := _open_world("Ana", "lynx", _here)
+	await _until(func() -> bool: return ana.host.room.is_open())
+	var ben := _visit("Ana", "Ben", "raccoon", _here + Vector3(1.6, 0, 0))
+	var cora := _visit("Ana", "Cora", "coyote", _here + Vector3(0, 0, 40))
+	await _until(func() -> bool: return _seen(ana, "Ben") != null and _seen_by(ben, "Ana") != null and _seen_by(ben, "Cora") != null and _seen_by(cora, "Ben") != null)
+	for phone: Dictionary in [ana, ben, cora]:
+		_duel_on(phone)
+	check(ben.visit.number == _number_of(ana, "Ben") and cora.visit.number == _number_of(ana, "Cora"), "everybody knows their own number")
+	check(ana.host.others.level_of(ben.visit.number) == 7 and cora.visit.others.level_of(ben.visit.number) == 7, "and the level of the others")
+	var hers: Warrior = ana.host.player
+	var his: Warrior = ben.visit.player
+
+	# A friend's attacks show, and hurt nobody.
+	his.face(Vector3.LEFT)
+	his.try_slot(1)
+	await _until(func() -> bool: return ana.hunt.combat._effects.size() > 0)
+	check(ana.hunt.combat._effects.size() > 0, "Ana sees how Ben attacks")
+	await _wait(0.4)
+	check(hers.hp_ratio() == 1.0 and _seen_by(ben, "Ana").hp_ratio() == 1.0, "but without a duel nobody can hurt a friend")
+
+	ana.duel.ask(ben.visit.number)
+	await _until(func() -> bool: return not ben.duel.question().is_empty())
+	check("Ana (level 1) challenges you" in ben.duel.question().get("text", ""), "Ben is asked: %s" % [ben.duel.question()])
+	cora.duel.ask(ben.visit.number)
+	await _until(func() -> bool: return cora.duel.state == Duel.FREE)
+	check(cora.news[-1] == "Ben is busy. Try again in a moment.", "whoever asks him meanwhile hears that he is busy: %s" % [cora.news])
+	ben.duel.answer(false)
+	await _until(func() -> bool: return ana.duel.state == Duel.FREE)
+	check(ana.news[-1] == "Ben does not want to fight right now." and ben.duel.state == Duel.FREE, "Ana hears his no: %s" % [ana.news])
+	ana.duel.ask(ben.visit.number)
+	check(ana.duel.state == Duel.FREE and "again in" in ana.news[-1], "and does not pester him")
+
+	check(await _begin_duel(ben, ana), "Ben asks, Ana says yes, and the fight begins")
+	check(ben.called.is_empty() and ana.called.is_empty(), "right where they stand")
+	check(ana.duel.middle.distance_to(ben.duel.middle) < 0.2 and ana.duel.is_inside(ana.duel.middle) and not ana.duel.is_inside(ana.duel.middle + Vector3(40, 0, 0)), "in the same ring")
+	var wolf_hp := _put_wolf(ana)
+	his.face(Vector3.LEFT)
+	his.try_slot(1)
+	await _until(func() -> bool: return hers.hp_ratio() < 1.0 and _seen_by(ben, "Ana").hp_ratio() < 1.0)
+	check(hers.hp_ratio() < 1.0 and hers.hp_ratio() > 0.8, "his sweep hurts her (%.2f)" % hers.hp_ratio())
+	check(absf(_seen_by(ben, "Ana").hp_ratio() - hers.hp_ratio()) < 0.01 and his.hp_ratio() == 1.0, "which he sees, and nothing happens to him")
+	var hp := hers.hp_ratio()
+	await _wait(0.6)
+	check(hers.hp_ratio() == hp, "one blow counts once")
+	hers.face(Vector3.RIGHT)
+	hers.try_slot(1)
+	await _until(func() -> bool: return his.hp_ratio() < 1.0)
+	check(his.hp_ratio() < 1.0, "she bites back (%.2f)" % his.hp_ratio())
+	check(wolf_hp.call() == 1.0 and hers.hp_ratio() == hp, "animals beside them are left out of it")
+	await _wait(2.4) # Until the bleeding stops.
+	hp = hers.hp_ratio()
+	hers.stamina = 100.0
+	his.try_slot(1)
+	hers.try_dodge()
+	hers.global_position = _here
+	hers._forced_left = 0.0
+	await _wait(0.5)
+	check(hers.hp_ratio() == hp or not is_equal_approx(hers.hp_ratio(), hp), "a dodge is decided on her own phone")
+
+	# Wolves that a rival calls are real on the other phone.
+	hers.global_position = _here
+	his.setup("coyote", 10, 1.0)
+	await _until(func() -> bool: return _seen(ana, "Ben").warrior_id == "coyote")
+	hers.set_hp_ratio(1.0)
+	his.global_position = _here + Vector3(12, 0, 0)
+	await _wait(0.4)
+	his.try_slot(3)
+	await _until(func() -> bool: return [ana.hunt.combat, ben.visit.herd.combat, cora.visit.herd.combat].all(func(combat: CombatSystem) -> bool: return combat.summon_count() == 3))
+	check(ana.hunt.combat.summon_count() == 3 and ben.visit.herd.combat.summon_count() == 3 and cora.visit.herd.combat.summon_count() == 3, "everybody sees the wolves he calls (%d, %d, %d)" % [ana.hunt.combat.summon_count(), ben.visit.herd.combat.summon_count(), cora.visit.herd.combat.summon_count()])
+	await _until(func() -> bool: return hers.hp_ratio() < 0.95, 8.0)
+	check(hers.hp_ratio() < 0.95 and cora.visit.player.hp_ratio() == 1.0, "they come for her and for nobody else (%.2f)" % hers.hp_ratio())
+
+	hers.health.take_damage(1e6)
+	ana.duel.lose()
+	await _until(func() -> bool: return not ben.won.is_empty())
+	check(ben.won.size() == 1 and ben.won[0][0] == "Ana" and ben.won[0][1] == ana.lost[0][1] and ana.lost[0][1][0].amount == 35, "she is beaten, and he gets what she drops: %s" % [ben.won])
+	check(ana.lost[0][1][0].id == "decisive", "a clear win")
+	check(ana.duel.state == Duel.FREE and ben.duel.state == Duel.FREE and hers.team == "player" and his.team == "player" and not _seen(ana, "Ben").health.is_in_group(&"health"), "then they are friends again")
+	hers.setup("lynx", 1, 1.0)
+	his.setup("raccoon", 1, 1.0)
+	his.global_position = _here + Vector3(1.6, 0, 0)
+	await _wait(0.6)
+	his.face(Vector3.LEFT)
+	his.try_slot(1)
+	await _wait(0.6)
+	check(hers.hp_ratio() == 1.0, "and cannot hurt each other any more")
+
+	# Two visitors, one of them far away. Their words go through Ana's phone.
+	cora.visit.player.global_position = _here + Vector3(900, 0, 0)
+	await _until(func() -> bool: return ben.visit.others.latest(cora.visit.number).state.at.x > _here.x + 800.0)
+	check(await _begin_duel(cora, ben), "visitors can fight each other")
+	check(cora.called.size() == 1 and ben.called.is_empty() and cora.visit.player.global_position.distance_to(his.global_position) < 10.0, "the one who asked comes over")
+	rules.time_limit_s = 0.0
+	his.set_hp_ratio(0.5)
+	await _wait(1.3)
+	for phone: Dictionary in [ben, cora]:
+		phone.duel._until = Time.get_ticks_msec()
+	await _until(func() -> bool: return not cora.won.is_empty() and not ben.lost.is_empty())
+	check(cora.won.size() == 1 and ben.lost.size() == 1 and ben.lost[0][0] == "Cora", "when the time is up the healthier squad wins: %s %s" % [cora.won, ben.lost])
+	rules.time_limit_s = 240
+
+	# Leaving is losing, but a lost connection is nobody's fault.
+	his.set_hp_ratio(1.0)
+	check(await _begin_duel(cora, ben), "once more")
+	cora.duel.quit()
+	cora.visit.room.stop()
+	await _until(func() -> bool: return not ben.won.is_empty() and ben.won.size() == 2, 1.5)
+	check(ben.won.size() == 2 and ben.won[1][0] == "Cora" and cora.lost.size() == 1, "whoever leaves in the middle has lost: %s" % [ben.won])
+	_leave(cora)
+	await _until(func() -> bool: return ana.host.visitors().size() == 1)
+	ana.duel._refused.clear()
+	check(await _begin_duel(ana, ben), "and again")
+	_rooms.cut_off("Ben")
+	await _until(func() -> bool: return ana.duel.state == Duel.FREE and ben.duel.state == Duel.FREE, 12.0)
+	check(ana.duel.state == Duel.FREE and ben.duel.state == Duel.FREE and ana.won.is_empty() and ben.lost.size() == 1, "nobody wins when the connection breaks: %s %s" % [ana.news[-1], ben.news[-1]])
+	check(hers.team == "player" and his.team == "player", "and the fight is over")
+	GameData.reload()
+	_leave(ben)
+	_go_away(ana)
+	await process_frame
+
+
+## A wolf beside the players that nobody moves. Returns func() -> its health.
+func _put_wolf(ana: Dictionary) -> Callable:
+	ana.spawner._register({"type": "normal", "species": "wild_wolf", "position": _here + Vector3(0.8, 0, 0.8), "members": {"m0": false}, "sizes": {"m0": 1.0}})
+	var health: Node = ana.hunt.actors[-1].health
+	return func() -> float: return health.ratio()
+
+
 func _test_lost_connections() -> void:
 	var ana := _open_world("Ana", "lynx", _here)
 	await _until(func() -> bool: return ana.host.room.is_open())
@@ -455,7 +643,7 @@ func _test_lost_connections() -> void:
 func _test_there_and_back() -> void:
 	var ana := _open_world("Ana", "lynx", _here)
 	var spot := _here + Vector3(300, 0, 100)
-	var body := _body("raccoon", spot)
+	var body := _body("raccoon", spot, root)
 	var worlds := Worlds.new()
 	var seen := {"moved": [], "said": []}
 	worlds.player = body

@@ -3,11 +3,11 @@ render_mode cull_disabled, specular_disabled, world_vertex_coords;
 
 // Grass tufts. Each takes its colour from the painted ground under it, so meadows, dry patches
 // and riverbanks blend without seams. UV.y is 0 at the root and 1 at the tip.
-// Instance data: r random, g tip brightness.
+// Instance data: r random, g tip brightness, ba where its ground colour is looked up, in metres from it.
 
 uniform sampler2D ground_color : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D noise : filter_linear, repeat_enable;
-uniform float world_size = 6000.0;
+uniform float world_size = 30000.0;
 uniform float radius = 30.0;
 uniform float wind = 1.0;
 uniform vec3 walker = vec3(0.0);
@@ -25,7 +25,7 @@ void vertex() {
 	bend += normalize(away + vec2(0.001)) * push * 0.9;
 	VERTEX.xz += bend * h * h * 0.42 * keep;
 	VERTEX.y -= dot(bend, bend) * h * h * 0.12 * keep;
-	vec3 ground = textureLod(ground_color, root.xz / world_size + 0.5, 0.0).rgb;
+	vec3 ground = textureLod(ground_color, (root.xz + INSTANCE_CUSTOM.ba) / world_size + 0.5, 0.0).rgb;
 	float gusty = clamp(gust.x * 1.2 + 0.25, 0.0, 0.6) * h;
 	COLOR.rgb = ground * mix(0.66, 1.32 * INSTANCE_CUSTOM.g, h) + vec3(0.060, 0.100, 0.0) * h * h * INSTANCE_CUSTOM.g + ground * gusty * 0.5;
 }

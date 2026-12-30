@@ -11,7 +11,11 @@ const GameData := preload("res://systems/game_data.gd")
 const CombatMath := preload("res://systems/combat_math.gd")
 const WARRIOR_SCENE := preload("res://characters/base_warrior.tscn")
 const HP_BAR_SHADER := preload("res://world/hp_bar.gdshader")
+## Skills that turn to the nearest enemy in reach first. Without one they still go off: the executioner
+## lunges straight ahead, the spit and the feathers fly forward.
 const LOCK_ON := ["executioner", "piercing_spit", "homing"]
+## How far the executioner bites after it lunged ahead without a target.
+const LUNGE_STRIKE_M := 1.8
 ## How wide a body counts as, so the edge of an attack still catches it.
 const BODY_RADIUS := 0.45
 const COLORS := {
@@ -39,7 +43,8 @@ var _shoves: Array[Dictionary] = []
 func enemies_of(me: Node) -> Array:
 	var found := []
 	for health in get_tree().get_nodes_in_group(&"health"):
-		if not health.is_dead() and health.body != null and health.is_enemy_of(me) and is_instance_valid(health.body):
+		if not health.is_dead() and health.body != null and health.is_enemy_of(me) and is_instance_valid(health.body) \
+				and health.body.get_world_3d() == get_world_3d():
 			found.append(health)
 	return found
 
@@ -62,12 +67,10 @@ func find_target(me: Node, reach: float, facing: Vector3) -> Node:
 	return best
 
 
-## Whether an attack can start now. Lock-on skills need a target; the pack has a size limit.
+## Whether an attack can start now. Only the pack has a size limit: skills always go off, see LOCK_ON.
 func can_use(warrior: Node3D, attack: Dictionary) -> bool:
 	last_refusal = ""
-	if attack.get("kind", "") in LOCK_ON and find_target(warrior.health, float(attack.range_m), warrior.facing()) == null:
-		last_refusal = "No target in range"
-	elif attack.get("kind", "") == "summon" and _summons_of(warrior).size() >= int(attack.max_summons):
+	if attack.get("kind", "") == "summon" and _summons_of(warrior).size() >= int(attack.max_summons):
 		last_refusal = "Your pack is already here"
 	return last_refusal.is_empty()
 
@@ -86,6 +89,8 @@ func perform(warrior: Node3D, attack: Dictionary, combo := 0) -> void:
 		await get_tree().create_timer(float(attack.windup_s), false, true).timeout
 	if not is_instance_valid(warrior) or warrior.is_ko() or me.has_status("stagger"):
 		return
+	if not is_instance_valid(target): # Died and went away during the windup: carry on without it.
+		target = null
 	var origin := warrior.global_position
 	var facing: Vector3 = warrior.facing()
 	# Settled now, because somebody else may be swapped in before a shot lands.
@@ -116,6 +121,13 @@ func perform(warrior: Node3D, attack: Dictionary, combo := 0) -> void:
 			_summon(warrior, attack)
 
 
+## Repeats an attack that was started on another phone, by the body that shows that warrior here.
+func copy(warrior: Node3D, slot: int, move: String) -> void:
+	var attack := CombatMath.attack_for(warrior.category, slot)
+	if not attack.is_empty():
+		perform(warrior, attack, maxi(0, attack.animation.find(move)) if attack.animation is Array else 0)
+
+
 static func combo_multiplier(attack: Dictionary, combo: int) -> float:
 	var steps: Array = attack.get("combo_multipliers", [])
 	return float(steps[combo % steps.size()]) if not steps.is_empty() else float(attack.multiplier)
@@ -142,6 +154,8 @@ func sweep(me: Node, origin: Vector3, facing: Vector3, attack: Dictionary, multi
 
 ## One hit on one target, with its bleed, poison, statuses and knockback.
 func strike(target: Node, me: Node, attack: Dictionary, multiplier: float, push := Vector3.ZERO, armor_pierce := 0.0) -> float:
+	if me.for_show:
+		return 0.0
 	var raw := _raw_damage(me, attack, target, multiplier)
 	if me.is_summon and target.has_status("marked"):
 		raw *= 1.0 + float(GameData.combat().damage.marked_bonus_for_summons)
@@ -213,27 +227,29 @@ func _dash(warrior: Node3D, attack: Dictionary) -> void:
 	_fan(start + facing * reach * 0.5, facing, reach * 0.55, 50.0, _color(me, attack))
 
 
+## Leaps at the target and bites it. With nobody in reach it lunges straight ahead and bites whatever
+## is in front when it lands, so the skill always visibly does something.
 func _execute(warrior: Node3D, attack: Dictionary, target: Node) -> void:
-	if target == null or not is_instance_valid(target) or target.is_dead():
-		return
 	var me: Node = warrior.health
-	var offset: Vector3 = target.position() - warrior.global_position
+	var live: bool = target != null and is_instance_valid(target) and not target.is_dead()
+	var offset: Vector3 = (target.position() - warrior.global_position) if live else warrior.facing() * float(attack.range_m)
 	offset.y = 0.0
-	var leap := maxf(0.0, offset.length() - 1.0)
+	var leap := maxf(0.0, offset.length() - 1.0) if live else maxf(0.0, float(attack.range_m) - 1.0)
 	var seconds: float = warrior.dash(offset.normalized(), leap, float(attack.leap_speed_mps))
 	if seconds > 0.0:
 		warrior.hold(seconds + float(GameData.combat().input.follow_through_s))
 		await get_tree().create_timer(seconds, false, true).timeout
-	if not is_instance_valid(warrior) or warrior.is_ko() or not is_instance_valid(target) or target.is_dead():
+	if not is_instance_valid(warrior) or warrior.is_ko():
 		return
-	if target.position().distance_to(warrior.global_position) > float(attack.range_m) + 1.5:
+	if not live:
+		target = find_target(me, LUNGE_STRIKE_M, warrior.facing())
+	_fan(warrior.global_position, warrior.facing(), LUNGE_STRIKE_M, 90.0, _color(me, attack))
+	if not is_instance_valid(target) or target.is_dead() or target.position().distance_to(warrior.global_position) > float(attack.range_m) + 1.5:
 		return
 	var multiplier := float(attack.multiplier)
 	if target.ratio() < float(attack.execute_below_hp):
 		multiplier *= 1.0 + float(attack.execute_bonus)
-	var dealt := strike(target, me, attack, multiplier)
-	me.heal(dealt * float(attack.lifesteal))
-	_fan(warrior.global_position, warrior.facing(), 1.8, 90.0, _color(me, attack))
+	me.heal(strike(target, me, attack, multiplier) * float(attack.lifesteal))
 
 
 func _shoot(me: Node, origin: Vector3, direction: Vector3, attack: Dictionary, target: Node) -> void:
@@ -266,8 +282,8 @@ func _summon(warrior: Node3D, attack: Dictionary) -> void:
 		var pal: Node3D = WARRIOR_SCENE.instantiate()
 		pal.warrior_id = warrior.warrior_id
 		pal.level = warrior.level
-		pal.can_stand_at = warrior.can_stand_at
-		pal.ground_height = warrior.ground_height
+		pal.can_stand_at = warrior.can_stand_at if warrior.can_stand_at.is_valid() else can_stand_at
+		pal.ground_height = warrior.ground_height if warrior.ground_height.is_valid() else ground_height
 		pal.combat = self
 		add_child(pal)
 		pal.make_summon(warrior.health, float(attack.hp_ratio), float(attack.attack_ratio))
@@ -388,7 +404,7 @@ func _update_pools(delta: float) -> void:
 			continue
 		var rules: Dictionary = pool.rules
 		pool.wait = float(rules.tick_s)
-		for enemy in enemies_of(me):
+		for enemy in enemies_of(me) if not me.for_show else []:
 			var gap: Vector3 = enemy.position() - pool.pos
 			if Vector2(gap.x, gap.z).length() <= float(rules.radius_m) and absf(gap.y) < 2.0:
 				enemy.add_dot(_raw_damage(me, pool.attack, enemy, float(rules.multiplier_per_tick)), 1, 0.01, me, "poison")
@@ -428,7 +444,7 @@ func _update_whirls(delta: float) -> void:
 		if whirl.left <= 0.0 or not is_instance_valid(warrior) or warrior.is_ko():
 			_whirls.erase(whirl)
 			continue
-		if whirl.spin <= 0.0 and not warrior.is_rolling():
+		if whirl.spin <= 0.0 and not warrior.is_rolling() and not warrior.is_mirror:
 			whirl.spin = maxf(0.2, warrior.move_length(attack.animation))
 			warrior.play_combat(attack.animation)
 		if whirl.wait <= 0.0:
