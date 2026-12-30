@@ -1,0 +1,84 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://world/exploration.gd" id="1"]
+[ext_resource type="Script" path="res://world/chunk_streamer.gd" id="2"]
+[ext_resource type="PackedScene" path="res://characters/base_warrior.tscn" id="3"]
+[ext_resource type="Script" path="res://systems/wildlife_spawner.gd" id="4"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="6"]
+[ext_resource type="Script" path="res://world/vegetation.gd" id="7"]
+[ext_resource type="Script" path="res://world/horizon.gd" id="8"]
+[ext_resource type="Script" path="res://world/combat_system.gd" id="9"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.7, 0.84, 0.95, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.72, 0.86, 1)
+ambient_light_energy = 0.62
+glow_intensity = 0.45
+glow_bloom = 0.04
+glow_hdr_threshold = 1.2
+fog_enabled = true
+fog_light_color = Color(0.7, 0.84, 0.95, 1)
+fog_density = 0.00032
+fog_sky_affect = 0.0
+
+[node name="Exploration" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+light_color = Color(1, 0.95, 0.84, 1)
+light_energy = 1.15
+shadow_blur = 1.5
+
+[node name="ChunkStreamer" type="Node3D" parent="." node_paths=PackedStringArray("target")]
+script = ExtResource("2")
+target = NodePath("../Player")
+
+[node name="Vegetation" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "walker")]
+script = ExtResource("7")
+streamer = NodePath("../ChunkStreamer")
+walker = NodePath("../Player")
+
+[node name="Horizon" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "sun", "air")]
+script = ExtResource("8")
+streamer = NodePath("../ChunkStreamer")
+sun = NodePath("../Sun")
+air = NodePath("../WorldEnvironment")
+
+[node name="Player" parent="." instance=ExtResource("3")]
+careful_feet = true
+
+[node name="Combat" type="Node3D" parent="."]
+script = ExtResource("9")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 3.6, 7)
+current = true
+fov = 65.0
+near = 0.3
+far = 6500.0
+
+[node name="WildlifeSpawner" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="Overlay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("6")
+
+[node name="Cover" type="ColorRect" parent="Overlay"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.05, 0.05, 0.06, 1)

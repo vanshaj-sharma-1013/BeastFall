@@ -1,0 +1,1511 @@
+{
+	"onboarding": {
+		"starter_regions": [
+			"jungle",
+			"mountains",
+			"snow",
+			"lava_ash",
+			"desert"
+		],
+		"name_min_length": 3,
+		"name_max_length": 16,
+		"starter_options": {
+			"jungle": [
+				"raccoon",
+				"lynx",
+				"coyote",
+				"barn_owl"
+			],
+			"mountains": [
+				"lynx",
+				"barn_owl",
+				"coyote",
+				"raccoon"
+			],
+			"snow": [
+				"barn_owl",
+				"lynx",
+				"coyote",
+				"raccoon"
+			],
+			"lava_ash": [
+				"coyote",
+				"lynx",
+				"raccoon",
+				"barn_owl"
+			],
+			"desert": [
+				"coyote",
+				"raccoon",
+				"lynx",
+				"barn_owl"
+			]
+		}
+	},
+	"streaming": {
+		"full_world_size_km": 30.0,
+		"chunk_size_m": 160.0,
+		"lod_radii_chunks": [
+			1,
+			2,
+			4
+		],
+		"lod_subdivisions": [
+			40,
+			20,
+			10
+		],
+		"max_height_m_full_scale": 2200.0,
+		"sea_level": 0.04,
+		"skirt_depth_m": 14.0,
+		"max_parallel_builds": 2
+	},
+	"ground_detail": {
+		"_about": "What the map pictures are too coarse for. Bumps: size, and height where the height map's blue channel is full. Borders between grounds wander by border_wobble_m. Plants stand in clumps: clump_strength 0 spreads them evenly.",
+		"bump_size_m": 78,
+		"bump_full_m": 8,
+		"border_wobble_m": 9,
+		"border_wobble_size_m": 58,
+		"clump_size_m": 46,
+		"clump_strength": 1.5
+	},
+	"clearings": {
+		"_about": "Open places, in metres from the middle (of a trail: from its line). Nothing grows within clear_m, and the ground is worn within worn_m.",
+		"camp": {
+			"clear_m": 30,
+			"worn_m": 9
+		},
+		"plot": {
+			"clear_m": 26,
+			"worn_m": 3
+		},
+		"gate": {
+			"clear_m": 21,
+			"worn_m": 12.5
+		},
+		"trail": {
+			"clear_m": 3.4,
+			"worn_m": 2.3
+		}
+	},
+	"plant_layers": {
+		"trees": {
+			"spacing_m": 7.0,
+			"size_bias": 1.0,
+			"seen_from_afar": true
+		},
+		"rocks": {
+			"spacing_m": 9.0,
+			"size_bias": 3.2,
+			"seen_from_afar": false
+		},
+		"bushes": {
+			"spacing_m": 4.6,
+			"size_bias": 1.3,
+			"seen_from_afar": false
+		}
+	},
+	"region_order": [
+		"jungle",
+		"mountains",
+		"snow",
+		"lava_ash",
+		"desert"
+	],
+	"regions": {
+		"jungle": {
+			"display_name": "Jungle",
+			"about": "Thick woods, old ruins and slow rivers. Good hunting for beginners.",
+			"center": [
+				0.3066,
+				0.4453
+			],
+			"color": "#3f7d3a",
+			"mask_color": "#00ff00",
+			"unlock_level": 5,
+			"base_height": 0.09,
+			"relief": 0.1,
+			"arrival_view": [
+				0.4536,
+				0.4844
+			],
+			"plants": {
+				"trees": [
+					{
+						"mesh": "tree_1",
+						"weight": 4,
+						"scale": [
+							0.85,
+							1.35
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.55
+					},
+					{
+						"mesh": "tree_2",
+						"weight": 4,
+						"scale": [
+							0.85,
+							1.35
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.55
+					},
+					{
+						"mesh": "tree_3",
+						"weight": 2,
+						"scale": [
+							0.85,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.52
+					},
+					{
+						"mesh": "tree_5",
+						"weight": 4,
+						"scale": [
+							0.9,
+							1.45
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.52
+					},
+					{
+						"mesh": "tree_4",
+						"weight": 1,
+						"scale": [
+							0.8,
+							1.1
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.5
+					},
+					{
+						"mesh": "giant_1",
+						"weight": 0.5,
+						"scale": [
+							0.75,
+							1.05
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 1.12
+					},
+					{
+						"mesh": "giant_2",
+						"weight": 0.8,
+						"scale": [
+							0.7,
+							1.05
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.95
+					},
+					{
+						"mesh": "giant_4",
+						"weight": 0.8,
+						"scale": [
+							0.7,
+							1.05
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.95
+					}
+				],
+				"rocks": [
+					{
+						"mesh": "rock_1",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.3
+						],
+						"tint": [
+							"#8f8c84",
+							"#a8a294"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.9,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_2",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.3
+						],
+						"tint": [
+							"#8f8c84",
+							"#a8a294"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.9,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_3",
+						"weight": 1,
+						"scale": [
+							0.28,
+							2.3
+						],
+						"tint": [
+							"#8f8c84",
+							"#a8a294"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.9,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					}
+				],
+				"bushes": [
+					{
+						"mesh": "bush",
+						"weight": 4,
+						"scale": [
+							0.6,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "bush_flower",
+						"weight": 1.6,
+						"scale": [
+							0.7,
+							1.2
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "fern",
+						"weight": 4,
+						"scale": [
+							0.7,
+							1.5
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "plant",
+						"weight": 2,
+						"scale": [
+							0.7,
+							1.4
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "flower_a",
+						"weight": 2.2,
+						"scale": [
+							0.7,
+							1.15
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "flower_b",
+						"weight": 2.2,
+						"scale": [
+							0.7,
+							1.15
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					}
+				]
+			}
+		},
+		"mountains": {
+			"display_name": "Mountains",
+			"about": "Steep rock and high meadows. Rams, falcons and the dire wolves live here.",
+			"center": [
+				0.5996,
+				0.4316
+			],
+			"color": "#77736b",
+			"mask_color": "#808080",
+			"unlock_level": 14,
+			"base_height": 0.16,
+			"relief": 0.55,
+			"arrival_view": [
+				0.5991,
+				0.3784
+			],
+			"plants": {
+				"trees": [
+					{
+						"mesh": "pine_1",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.12
+					},
+					{
+						"mesh": "pine_2",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.12
+					},
+					{
+						"mesh": "pine_4",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.12
+					},
+					{
+						"mesh": "pine_5",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.25
+						],
+						"tint": [
+							"#ffffff",
+							"#d3ecc0"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.12
+					},
+					{
+						"mesh": "dead_1",
+						"weight": 0.5,
+						"scale": [
+							0.9,
+							1.4
+						],
+						"tint": [
+							"#ffffff",
+							"#c9c2bb"
+						],
+						"solid_radius_m": 0.32
+					}
+				],
+				"rocks": [
+					{
+						"mesh": "rock_1",
+						"weight": 2,
+						"scale": [
+							0.28,
+							3.4
+						],
+						"tint": [
+							"#8b8986",
+							"#a3a09b"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.8,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_2",
+						"weight": 2,
+						"scale": [
+							0.28,
+							3.4
+						],
+						"tint": [
+							"#8b8986",
+							"#a3a09b"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.8,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_3",
+						"weight": 1,
+						"scale": [
+							0.28,
+							3.4
+						],
+						"tint": [
+							"#8b8986",
+							"#a3a09b"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.8,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					}
+				],
+				"bushes": [
+					{
+						"mesh": "bush",
+						"weight": 3,
+						"scale": [
+							0.45,
+							0.9
+						],
+						"tint": [
+							"#fff0b0",
+							"#e6ff9c"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "fern",
+						"weight": 1,
+						"scale": [
+							0.6,
+							1.1
+						],
+						"tint": [
+							"#fff0b0",
+							"#e6ff9c"
+						],
+						"solid_radius_m": 0.0
+					},
+					{
+						"mesh": "flower_b",
+						"weight": 1,
+						"scale": [
+							0.6,
+							0.95
+						],
+						"tint": [
+							"#ffffff",
+							"#e9f4b8"
+						],
+						"solid_radius_m": 0.0
+					}
+				]
+			}
+		},
+		"snow": {
+			"display_name": "Snow",
+			"about": "Frozen lakes and white hills. Owls and wolverines hunt here, and worse things.",
+			"center": [
+				0.6816,
+				0.1885
+			],
+			"color": "#dfe8ee",
+			"mask_color": "#ffffff",
+			"unlock_level": 5,
+			"base_height": 0.12,
+			"relief": 0.22,
+			"arrival_view": [
+				0.771,
+				0.2378
+			],
+			"plants": {
+				"trees": [
+					{
+						"mesh": "pine_1",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.35
+						],
+						"tint": [
+							"#dcefff",
+							"#ffffff"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.95
+					},
+					{
+						"mesh": "pine_2",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.35
+						],
+						"tint": [
+							"#dcefff",
+							"#ffffff"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.95
+					},
+					{
+						"mesh": "pine_4",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.35
+						],
+						"tint": [
+							"#dcefff",
+							"#ffffff"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.95
+					},
+					{
+						"mesh": "pine_5",
+						"weight": 3,
+						"scale": [
+							0.7,
+							1.35
+						],
+						"tint": [
+							"#dcefff",
+							"#ffffff"
+						],
+						"solid_radius_m": 0.44,
+						"snow": 0.95
+					},
+					{
+						"mesh": "dead_5",
+						"weight": 0.6,
+						"scale": [
+							0.7,
+							1.1
+						],
+						"tint": [
+							"#ffffff",
+							"#d6dbe4"
+						],
+						"solid_radius_m": 0.32,
+						"snow": 0.6
+					}
+				],
+				"rocks": [
+					{
+						"mesh": "rock_1",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#8e96a3",
+							"#a4adba"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 1.0,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_2",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#8e96a3",
+							"#a4adba"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 1.0,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_3",
+						"weight": 1,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#8e96a3",
+							"#a4adba"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 1.0,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					}
+				],
+				"bushes": [
+					{
+						"mesh": "bush",
+						"weight": 1,
+						"scale": [
+							0.5,
+							0.9
+						],
+						"tint": [
+							"#cfe4ea",
+							"#ffffff"
+						],
+						"solid_radius_m": 0.0,
+						"snow": 0.95
+					}
+				]
+			}
+		},
+		"lava_ash": {
+			"display_name": "Lava & Ash",
+			"about": "Black ash and rivers of fire. Only the strongest come back from here.",
+			"center": [
+				0.7715,
+				0.5469
+			],
+			"color": "#3a3231",
+			"mask_color": "#ff0000",
+			"unlock_level": 22,
+			"base_height": 0.14,
+			"relief": 0.32,
+			"arrival_view": [
+				0.7759,
+				0.2412
+			],
+			"plants": {
+				"trees": [
+					{
+						"mesh": "dead_1",
+						"weight": 2,
+						"scale": [
+							0.7,
+							1.3
+						],
+						"tint": [
+							"#5d5353",
+							"#3f3939"
+						],
+						"solid_radius_m": 0.32
+					},
+					{
+						"mesh": "dead_2",
+						"weight": 2,
+						"scale": [
+							0.7,
+							1.3
+						],
+						"tint": [
+							"#5d5353",
+							"#3f3939"
+						],
+						"solid_radius_m": 0.36
+					},
+					{
+						"mesh": "dead_5",
+						"weight": 2,
+						"scale": [
+							0.7,
+							1.3
+						],
+						"tint": [
+							"#5d5353",
+							"#3f3939"
+						],
+						"solid_radius_m": 0.32
+					}
+				],
+				"rocks": [
+					{
+						"mesh": "rock_1",
+						"weight": 2,
+						"scale": [
+							0.28,
+							3.0
+						],
+						"tint": [
+							"#3b3536",
+							"#574c49"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.35,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_2",
+						"weight": 2,
+						"scale": [
+							0.28,
+							3.0
+						],
+						"tint": [
+							"#3b3536",
+							"#574c49"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.35,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_3",
+						"weight": 1,
+						"scale": [
+							0.28,
+							3.0
+						],
+						"tint": [
+							"#3b3536",
+							"#574c49"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.35,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					}
+				],
+				"bushes": [
+					{
+						"mesh": "dead_1",
+						"weight": 1,
+						"scale": [
+							0.22,
+							0.42
+						],
+						"tint": [
+							"#6a5a55",
+							"#463d3b"
+						],
+						"solid_radius_m": 0.0
+					}
+				]
+			}
+		},
+		"desert": {
+			"display_name": "Desert",
+			"about": "Dunes as far as the eye can see. Coyotes and painted dogs hunt in packs.",
+			"center": [
+				0.5049,
+				0.7402
+			],
+			"color": "#cda45e",
+			"mask_color": "#ffff00",
+			"unlock_level": 8,
+			"base_height": 0.08,
+			"relief": 0.08,
+			"arrival_view": [
+				0.5581,
+				0.5103
+			],
+			"plants": {
+				"trees": [
+					{
+						"mesh": "palm_1",
+						"weight": 3,
+						"scale": [
+							0.85,
+							1.3
+						],
+						"tint": [
+							"#ffffff",
+							"#fff0c4"
+						],
+						"solid_radius_m": 0.36
+					},
+					{
+						"mesh": "palm_2",
+						"weight": 3,
+						"scale": [
+							0.85,
+							1.3
+						],
+						"tint": [
+							"#ffffff",
+							"#fff0c4"
+						],
+						"solid_radius_m": 0.5
+					},
+					{
+						"mesh": "palm_3",
+						"weight": 3,
+						"scale": [
+							0.85,
+							1.3
+						],
+						"tint": [
+							"#ffffff",
+							"#fff0c4"
+						],
+						"solid_radius_m": 0.32
+					},
+					{
+						"mesh": "palm_4",
+						"weight": 3,
+						"scale": [
+							0.85,
+							1.3
+						],
+						"tint": [
+							"#ffffff",
+							"#fff0c4"
+						],
+						"solid_radius_m": 0.38
+					}
+				],
+				"rocks": [
+					{
+						"mesh": "rock_1",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#c08a58",
+							"#dba873"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.55,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_2",
+						"weight": 2,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#c08a58",
+							"#dba873"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.55,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					},
+					{
+						"mesh": "rock_3",
+						"weight": 1,
+						"scale": [
+							0.28,
+							2.6
+						],
+						"tint": [
+							"#c08a58",
+							"#dba873"
+						],
+						"solid_radius_m": 1.15,
+						"snow": 0.55,
+						"sink_m": 0.28,
+						"tilt_deg": 26
+					}
+				],
+				"bushes": [
+					{
+						"mesh": "cactus_1",
+						"weight": 3,
+						"scale": [
+							0.8,
+							1.5
+						],
+						"tint": [
+							"#ffffff",
+							"#e8ffd0"
+						],
+						"solid_radius_m": 0.42
+					},
+					{
+						"mesh": "cactus_2",
+						"weight": 3,
+						"scale": [
+							0.8,
+							1.6
+						],
+						"tint": [
+							"#ffffff",
+							"#e8ffd0"
+						],
+						"solid_radius_m": 0.5
+					},
+					{
+						"mesh": "cactus_3",
+						"weight": 2,
+						"scale": [
+							0.8,
+							1.6
+						],
+						"tint": [
+							"#ffffff",
+							"#e8ffd0"
+						],
+						"solid_radius_m": 0.45
+					},
+					{
+						"mesh": "bush",
+						"weight": 1.4,
+						"scale": [
+							0.35,
+							0.7
+						],
+						"tint": [
+							"#ffd98a",
+							"#ffc870"
+						],
+						"solid_radius_m": 0.0
+					}
+				]
+			}
+		}
+	},
+	"wildlife": {
+		"species": {
+			"wild_wolf": {
+				"display_name": "Wild Wolf",
+				"biomes": [
+					"mountains"
+				],
+				"category": "pack",
+				"max_hp": 100,
+				"attack": 38,
+				"defense": 6,
+				"speed": 6.0,
+				"model": "res://characters/animals/wild_wolf.glb",
+				"length_m": 1.7,
+				"temperament": "aggressive"
+			},
+			"wild_boar": {
+				"display_name": "Wild Boar",
+				"biomes": [
+					"jungle"
+				],
+				"category": "horn",
+				"max_hp": 120,
+				"attack": 40,
+				"defense": 7,
+				"speed": 4.8,
+				"model": "res://characters/animals/wild_boar.glb",
+				"length_m": 1.5,
+				"temperament": "aggressive"
+			},
+			"wild_bird": {
+				"display_name": "Wild Eagle",
+				"biomes": [
+					"mountains"
+				],
+				"category": "wing",
+				"max_hp": 70,
+				"attack": 35,
+				"defense": 4,
+				"speed": 6.5,
+				"model": "res://characters/animals/wild_bird.glb",
+				"length_m": 1.0,
+				"fly_height_m": 1.1,
+				"temperament": "aggressive"
+			},
+			"ash_lizard": {
+				"display_name": "Ash Lizard",
+				"biomes": [
+					"lava_ash"
+				],
+				"category": "venom",
+				"max_hp": 100,
+				"attack": 40,
+				"defense": 6,
+				"speed": 4.5,
+				"model": "res://characters/animals/ash_lizard.glb",
+				"length_m": 1.4,
+				"temperament": "aggressive"
+			},
+			"wild_lynx": {
+				"display_name": "Wild Lynx",
+				"biomes": [
+					"mountains"
+				],
+				"category": "fang",
+				"max_hp": 85,
+				"attack": 36,
+				"defense": 5,
+				"speed": 6.0,
+				"model": "res://characters/animals/wild_lynx.glb",
+				"length_m": 1.05,
+				"temperament": "aggressive"
+			},
+			"wild_raccoon": {
+				"display_name": "Wild Raccoon",
+				"biomes": [
+					"jungle"
+				],
+				"category": "claw",
+				"max_hp": 60,
+				"attack": 30,
+				"defense": 4,
+				"speed": 5.0,
+				"model": "res://characters/animals/wild_raccoon.glb",
+				"length_m": 0.85,
+				"temperament": "aggressive"
+			},
+			"wild_owl": {
+				"display_name": "Wild Owl",
+				"biomes": [
+					"snow"
+				],
+				"category": "wing",
+				"max_hp": 60,
+				"attack": 32,
+				"defense": 4,
+				"speed": 6.0,
+				"model": "res://characters/animals/wild_owl.glb",
+				"length_m": 1.0,
+				"fly_height_m": 1.1,
+				"temperament": "aggressive"
+			},
+			"wild_coyote": {
+				"display_name": "Wild Coyote",
+				"biomes": [
+					"desert"
+				],
+				"category": "pack",
+				"max_hp": 80,
+				"attack": 34,
+				"defense": 5,
+				"speed": 6.0,
+				"model": "res://characters/animals/wild_coyote.glb",
+				"length_m": 1.35,
+				"temperament": "aggressive"
+			},
+			"wild_painted_dog": {
+				"display_name": "Wild Painted Dog",
+				"biomes": [
+					"desert"
+				],
+				"category": "pack",
+				"max_hp": 85,
+				"attack": 35,
+				"defense": 5,
+				"speed": 6.2,
+				"model": "res://characters/animals/wild_painted_dog.glb",
+				"length_m": 1.35,
+				"temperament": "aggressive"
+			},
+			"wild_wolverine": {
+				"display_name": "Wild Wolverine",
+				"biomes": [
+					"snow"
+				],
+				"category": "claw",
+				"max_hp": 110,
+				"attack": 40,
+				"defense": 7,
+				"speed": 5.0,
+				"model": "res://characters/animals/wild_wolverine.glb",
+				"length_m": 1.1,
+				"temperament": "aggressive"
+			},
+			"wild_gila": {
+				"display_name": "Wild Gila",
+				"biomes": [
+					"lava_ash"
+				],
+				"category": "venom",
+				"max_hp": 70,
+				"attack": 34,
+				"defense": 6,
+				"speed": 3.8,
+				"model": "res://characters/animals/wild_gila.glb",
+				"length_m": 1.0,
+				"temperament": "aggressive"
+			},
+			"wild_ram": {
+				"display_name": "Wild Ram",
+				"biomes": [
+					"mountains"
+				],
+				"category": "horn",
+				"max_hp": 130,
+				"attack": 40,
+				"defense": 8,
+				"speed": 5.2,
+				"model": "res://characters/animals/wild_ram.glb",
+				"length_m": 1.6,
+				"temperament": "aggressive"
+			},
+			"wild_tiger": {
+				"display_name": "Wild Tiger",
+				"biomes": [
+					"jungle"
+				],
+				"category": "fang",
+				"max_hp": 180,
+				"attack": 46,
+				"defense": 8,
+				"speed": 6.2,
+				"model": "res://characters/animals/wild_tiger.glb",
+				"length_m": 2.7,
+				"temperament": "aggressive"
+			},
+			"wild_gorilla": {
+				"display_name": "Wild Gorilla",
+				"biomes": [
+					"jungle"
+				],
+				"category": "claw",
+				"max_hp": 200,
+				"attack": 44,
+				"defense": 10,
+				"speed": 4.6,
+				"model": "res://characters/animals/wild_gorilla.glb",
+				"length_m": 1.8,
+				"temperament": "aggressive"
+			},
+			"wild_falcon": {
+				"display_name": "Wild Falcon",
+				"biomes": [
+					"mountains"
+				],
+				"category": "wing",
+				"max_hp": 55,
+				"attack": 33,
+				"defense": 3,
+				"speed": 7.0,
+				"model": "res://characters/animals/wild_falcon.glb",
+				"length_m": 0.95,
+				"fly_height_m": 1.1,
+				"temperament": "aggressive"
+			},
+			"wild_rhino": {
+				"display_name": "Wild Rhino",
+				"biomes": [
+					"desert"
+				],
+				"category": "horn",
+				"max_hp": 240,
+				"attack": 46,
+				"defense": 14,
+				"speed": 4.6,
+				"model": "res://characters/animals/wild_rhino.glb",
+				"length_m": 3.2,
+				"temperament": "aggressive"
+			},
+			"wild_snow_leopard": {
+				"display_name": "Wild Snow Leopard",
+				"biomes": [
+					"snow"
+				],
+				"category": "fang",
+				"max_hp": 140,
+				"attack": 42,
+				"defense": 6,
+				"speed": 6.4,
+				"model": "res://characters/animals/wild_snow_leopard.glb",
+				"length_m": 2.1,
+				"temperament": "aggressive"
+			},
+			"wild_polar_bear": {
+				"display_name": "Wild Polar Bear",
+				"biomes": [
+					"snow"
+				],
+				"category": "claw",
+				"max_hp": 220,
+				"attack": 48,
+				"defense": 10,
+				"speed": 4.8,
+				"model": "res://characters/animals/wild_polar_bear.glb",
+				"length_m": 2.6,
+				"temperament": "aggressive"
+			},
+			"wild_komodo": {
+				"display_name": "Wild Komodo",
+				"biomes": [
+					"lava_ash"
+				],
+				"category": "venom",
+				"max_hp": 170,
+				"attack": 44,
+				"defense": 9,
+				"speed": 4.2,
+				"model": "res://characters/animals/wild_komodo.glb",
+				"length_m": 2.6,
+				"temperament": "aggressive"
+			},
+			"wild_fox": {
+				"display_name": "Wild Fox",
+				"biomes": [
+					"jungle"
+				],
+				"category": "fang",
+				"max_hp": 70,
+				"attack": 32,
+				"defense": 4,
+				"speed": 6.0,
+				"model": "res://characters/animals/wild_fox.glb",
+				"length_m": 1.1,
+				"temperament": "aggressive"
+			},
+			"wild_horse": {
+				"display_name": "Wild Horse",
+				"biomes": [
+					"jungle",
+					"mountains",
+					"snow",
+					"desert",
+					"lava_ash"
+				],
+				"category": "horn",
+				"max_hp": 150,
+				"attack": 36,
+				"defense": 6,
+				"speed": 7.0,
+				"model": "res://characters/animals/wild_horse.glb",
+				"length_m": 2.3,
+				"temperament": "defensive"
+			}
+		},
+		"normal": {
+			"max_active": 3,
+			"spawn_interval_s": {
+				"min": 4,
+				"max": 9,
+				"default": 6
+			},
+			"spawn_distance_m": {
+				"min": 25,
+				"max": 60,
+				"default": 40
+			},
+			"despawn_distance_m": 140,
+			"group_size": {
+				"min": 1,
+				"max": 4,
+				"default": 2
+			},
+			"group_spread_m": {
+				"min": 2,
+				"max": 5,
+				"default": 3
+			}
+		},
+		"packs": {
+			"pack_size": {
+				"min": 8,
+				"max": 10,
+				"default": 10
+			},
+			"max_active": 1,
+			"first_spawn_s": {
+				"min": 20,
+				"max": 40,
+				"default": 30
+			},
+			"spawn_interval_s": {
+				"min": 180,
+				"max": 420,
+				"default": 300
+			},
+			"lifetime_s": 900,
+			"spawn_distance_m": {
+				"min": 120,
+				"max": 260,
+				"default": 180
+			},
+			"spread_m": {
+				"min": 3,
+				"max": 9,
+				"default": 6
+			},
+			"leader_rarity_weights": {
+				"common": 60,
+				"rare": 26,
+				"epic": 10,
+				"legendary": 4
+			}
+		},
+		"aggro_range_m": 14.0,
+		"map_range_m": 120.0,
+		"give_up_range_m": 19.0,
+		"leash_range_m": 45.0,
+		"rejoin_range_m": 30.0,
+		"_distances": "attack range, bite reach and stand-off count from the animal's nose. leader_stand_m counts from the middle of a pack leader; warrior_body_m is the room a warrior takes up among animals, as half a body length. An animal that got leash_range_m away from home turns back, and leaves the player alone until it is within rejoin_range_m again",
+		"attack_range_m": 1.35,
+		"bite_reach_m": 2.1,
+		"stand_off_m": 0.65,
+		"leader_stand_m": 1.3,
+		"warrior_body_m": 0.85,
+		"attack_interval_s": 1.6,
+		"max_simultaneous_attackers": 3,
+		"motion": {
+			"_about": "How animals move: they stroll home at stroll_pace times the speed their walk was made for, and speed up, slow down and turn gradually. spacing is how much of their length they keep free around them.",
+			"stroll_pace": 1.6,
+			"acceleration": 16.0,
+			"turn_rate": 9.0,
+			"slope_tilt": 1.0,
+			"spacing": 0.55,
+			"max_steps_per_s": 5.0,
+			"flinch_every_s": 1.2,
+			"death_s": 1.6,
+			"corpse_s": 2.2
+		},
+		"size": {
+			"_about": "Every animal gets its own size factor; a group always spans the range, so it mixes small and big ones. Bigger animals have more health and hit harder.",
+			"min": 0.72,
+			"max": 1.32,
+			"hp_power": 1.5,
+			"attack_power": 1.0
+		},
+		"_temperament": "aggressive animals attack on sight; defensive ones (the horse) only fight back once hurt"
+	},
+	"npcs": [
+		{
+			"id": "ranger_moss",
+			"display_name": "Ranger Moss",
+			"role": "quest",
+			"region": "jungle",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Whole packs only, hunter. Leave one standing and the leader's shards scatter.",
+				"Your compass will twitch when a leader is close."
+			],
+			"shop": false
+		},
+		{
+			"id": "trader_ivo",
+			"display_name": "Trader Ivo",
+			"role": "vendor",
+			"region": "jungle",
+			"offset_m": [
+				-9,
+				-5
+			],
+			"dialogue": [
+				"Meat, potions, a few common shards. Coin up front."
+			],
+			"shop": true
+		},
+		{
+			"id": "elder_frost",
+			"display_name": "Elder Frost",
+			"role": "lore",
+			"region": "snow",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"The Beastfall split this island into five hunting grounds.",
+				"The mist lifts only for those who have earned it."
+			],
+			"shop": false
+		},
+		{
+			"id": "trader_sable",
+			"display_name": "Trader Sable",
+			"role": "vendor",
+			"region": "snow",
+			"offset_m": [
+				-9,
+				-5
+			],
+			"dialogue": [
+				"Cold out. Meat keeps well, at least."
+			],
+			"shop": true
+		},
+		{
+			"id": "quartermaster_dune",
+			"display_name": "Quartermaster Dune",
+			"role": "vendor",
+			"region": "desert",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Raid crews of three buy here. Seven warriors minimum, or don't bother."
+			],
+			"shop": true
+		},
+		{
+			"id": "scout_crag",
+			"display_name": "Scout Crag",
+			"role": "lore",
+			"region": "mountains",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"The dire wolf alpha walks these ridges. Few have seen the pack fall."
+			],
+			"shop": false
+		},
+		{
+			"id": "smith_cinder",
+			"display_name": "Smith Cinder",
+			"role": "vendor",
+			"region": "lava_ash",
+			"offset_m": [
+				8,
+				-6
+			],
+			"dialogue": [
+				"Everything burns out here. Buy a potion."
+			],
+			"shop": true
+		}
+	]
+}

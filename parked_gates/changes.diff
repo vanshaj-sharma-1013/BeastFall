@@ -1,0 +1,385 @@
+diff --git a/data/economy_rules.json b/parked_gates/files/data/economy_rules.json
+index 084309e..530e7ec 100644
+--- a/data/economy_rules.json
++++ b/parked_gates/files/data/economy_rules.json
+@@ -17,6 +17,10 @@
+ 			"normal_kill": 8,
+ 			"pack_clear": 120,
+ 			"pvp_win": 40,
++			"gate_common": 120,
++			"gate_rare": 180,
++			"gate_epic": 260,
++			"gate_legendary": 400,
+ 			"raid_win": 150
+ 		}
+ 	},
+diff --git a/data/gates.json b/parked_gates/files/data/gates.json
+index 04ab7b5..004a40e 100644
+--- a/data/gates.json
++++ b/parked_gates/files/data/gates.json
+@@ -1,57 +1,57 @@
+ {
+ 	"_about": "Where the gates stand (0..1 across the map). Made by tools/art/7_fit_30km.py; the numbers per character are in gate_rules.json.",
+ 	"gates": [
+-		{"id": "bengal_tiger_1", "warrior": "bengal_tiger", "region": "jungle", "at": [0.39746, 0.40723]},
+-		{"id": "bengal_tiger_2", "warrior": "bengal_tiger", "region": "jungle", "at": [0.30566, 0.59473]},
+-		{"id": "silverback_gorilla_1", "warrior": "silverback_gorilla", "region": "jungle", "at": [0.39941, 0.49902]},
+-		{"id": "silverback_gorilla_2", "warrior": "silverback_gorilla", "region": "jungle", "at": [0.23535, 0.31738]},
+-		{"id": "raccoon_1", "warrior": "raccoon", "region": "jungle", "at": [0.34277, 0.46777]},
+-		{"id": "raccoon_2", "warrior": "raccoon", "region": "jungle", "at": [0.34473, 0.43066]},
+-		{"id": "raccoon_3", "warrior": "raccoon", "region": "jungle", "at": [0.19629, 0.48535]},
+-		{"id": "raccoon_4", "warrior": "raccoon", "region": "jungle", "at": [0.35254, 0.38184]},
+-		{"id": "raccoon_5", "warrior": "raccoon", "region": "jungle", "at": [0.25098, 0.54199]},
+-		{"id": "raccoon_6", "warrior": "raccoon", "region": "jungle", "at": [0.19629, 0.40332]},
+-		{"id": "dire_wolf_alpha_1", "warrior": "dire_wolf_alpha", "region": "mountains", "at": [0.66895, 0.29395]},
+-		{"id": "peregrine_falcon_1", "warrior": "peregrine_falcon", "region": "mountains", "at": [0.5127, 0.35645]},
+-		{"id": "peregrine_falcon_2", "warrior": "peregrine_falcon", "region": "mountains", "at": [0.56152, 0.56348]},
+-		{"id": "mountain_ram_1", "warrior": "mountain_ram", "region": "mountains", "at": [0.6748, 0.37793]},
+-		{"id": "mountain_ram_2", "warrior": "mountain_ram", "region": "mountains", "at": [0.53027, 0.49512]},
+-		{"id": "mountain_ram_3", "warrior": "mountain_ram", "region": "mountains", "at": [0.70996, 0.46191]},
+-		{"id": "mountain_ram_4", "warrior": "mountain_ram", "region": "mountains", "at": [0.4541, 0.4502]},
+-		{"id": "lynx_1", "warrior": "lynx", "region": "mountains", "at": [0.63965, 0.40137]},
+-		{"id": "lynx_2", "warrior": "lynx", "region": "mountains", "at": [0.65332, 0.50098]},
+-		{"id": "lynx_3", "warrior": "lynx", "region": "mountains", "at": [0.64941, 0.46582]},
+-		{"id": "lynx_4", "warrior": "lynx", "region": "mountains", "at": [0.51074, 0.4502]},
+-		{"id": "lynx_5", "warrior": "lynx", "region": "mountains", "at": [0.60059, 0.52637]},
+-		{"id": "lynx_6", "warrior": "lynx", "region": "mountains", "at": [0.54785, 0.3252]},
+-		{"id": "snow_leopard_1", "warrior": "snow_leopard", "region": "snow", "at": [0.52441, 0.20996]},
+-		{"id": "polar_bear_1", "warrior": "polar_bear", "region": "snow", "at": [0.55176, 0.13574]},
+-		{"id": "wolverine_1", "warrior": "wolverine", "region": "snow", "at": [0.69238, 0.24707]},
+-		{"id": "wolverine_2", "warrior": "wolverine", "region": "snow", "at": [0.60254, 0.17676]},
+-		{"id": "wolverine_3", "warrior": "wolverine", "region": "snow", "at": [0.58691, 0.24707]},
+-		{"id": "wolverine_4", "warrior": "wolverine", "region": "snow", "at": [0.58887, 0.10645]},
+-		{"id": "barn_owl_1", "warrior": "barn_owl", "region": "snow", "at": [0.69238, 0.21582]},
+-		{"id": "barn_owl_2", "warrior": "barn_owl", "region": "snow", "at": [0.71777, 0.15918]},
+-		{"id": "barn_owl_3", "warrior": "barn_owl", "region": "snow", "at": [0.65723, 0.23926]},
+-		{"id": "barn_owl_4", "warrior": "barn_owl", "region": "snow", "at": [0.61816, 0.1416]},
+-		{"id": "barn_owl_5", "warrior": "barn_owl", "region": "snow", "at": [0.59473, 0.21387]},
+-		{"id": "barn_owl_6", "warrior": "barn_owl", "region": "snow", "at": [0.57129, 0.19043]},
+-		{"id": "komodo_dragon_1", "warrior": "komodo_dragon", "region": "lava_ash", "at": [0.81152, 0.3916]},
+-		{"id": "gila_monster_1", "warrior": "gila_monster", "region": "lava_ash", "at": [0.85645, 0.53223]},
+-		{"id": "gila_monster_2", "warrior": "gila_monster", "region": "lava_ash", "at": [0.82715, 0.61816]},
+-		{"id": "gila_monster_3", "warrior": "gila_monster", "region": "lava_ash", "at": [0.75098, 0.67676]},
+-		{"id": "gila_monster_4", "warrior": "gila_monster", "region": "lava_ash", "at": [0.87598, 0.4502]},
+-		{"id": "black_rhino_1", "warrior": "black_rhino", "region": "desert", "at": [0.41113, 0.77051]},
+-		{"id": "black_rhino_2", "warrior": "black_rhino", "region": "desert", "at": [0.6416, 0.7998]},
+-		{"id": "painted_dog_1", "warrior": "painted_dog", "region": "desert", "at": [0.45996, 0.77051]},
+-		{"id": "painted_dog_2", "warrior": "painted_dog", "region": "desert", "at": [0.50684, 0.63379]},
+-		{"id": "painted_dog_3", "warrior": "painted_dog", "region": "desert", "at": [0.56934, 0.83301]},
+-		{"id": "painted_dog_4", "warrior": "painted_dog", "region": "desert", "at": [0.62598, 0.6709]},
+-		{"id": "coyote_1", "warrior": "coyote", "region": "desert", "at": [0.52832, 0.76074]},
+-		{"id": "coyote_2", "warrior": "coyote", "region": "desert", "at": [0.46387, 0.73926]},
+-		{"id": "coyote_3", "warrior": "coyote", "region": "desert", "at": [0.50488, 0.67871]},
+-		{"id": "coyote_4", "warrior": "coyote", "region": "desert", "at": [0.45996, 0.85059]},
+-		{"id": "coyote_5", "warrior": "coyote", "region": "desert", "at": [0.39551, 0.67676]},
+-		{"id": "coyote_6", "warrior": "coyote", "region": "desert", "at": [0.61816, 0.73926]}
++		{"id": "bengal_tiger_1", "warrior": "bengal_tiger", "region": "jungle", "at": [0.39746, 0.40723], "yaw": -95.5},
++		{"id": "bengal_tiger_2", "warrior": "bengal_tiger", "region": "jungle", "at": [0.30566, 0.59473], "yaw": 37.6},
++		{"id": "silverback_gorilla_1", "warrior": "silverback_gorilla", "region": "jungle", "at": [0.39941, 0.49902], "yaw": -117.5},
++		{"id": "silverback_gorilla_2", "warrior": "silverback_gorilla", "region": "jungle", "at": [0.23535, 0.31738], "yaw": 26.8},
++		{"id": "raccoon_1", "warrior": "raccoon", "region": "jungle", "at": [0.34277, 0.46777], "yaw": 147.5},
++		{"id": "raccoon_2", "warrior": "raccoon", "region": "jungle", "at": [0.34473, 0.43066], "yaw": -112.2},
++		{"id": "raccoon_3", "warrior": "raccoon", "region": "jungle", "at": [0.19629, 0.48535], "yaw": -179.8},
++		{"id": "raccoon_4", "warrior": "raccoon", "region": "jungle", "at": [0.35254, 0.38184], "yaw": 37.9},
++		{"id": "raccoon_5", "warrior": "raccoon", "region": "jungle", "at": [0.25098, 0.54199], "yaw": -112.3},
++		{"id": "raccoon_6", "warrior": "raccoon", "region": "jungle", "at": [0.19629, 0.40332], "yaw": -0.0},
++		{"id": "dire_wolf_alpha_1", "warrior": "dire_wolf_alpha", "region": "mountains", "at": [0.66895, 0.29395], "yaw": 123.7},
++		{"id": "peregrine_falcon_1", "warrior": "peregrine_falcon", "region": "mountains", "at": [0.5127, 0.35645], "yaw": 37.0},
++		{"id": "peregrine_falcon_2", "warrior": "peregrine_falcon", "region": "mountains", "at": [0.56152, 0.56348], "yaw": -153.7},
++		{"id": "mountain_ram_1", "warrior": "mountain_ram", "region": "mountains", "at": [0.6748, 0.37793], "yaw": -141.0},
++		{"id": "mountain_ram_2", "warrior": "mountain_ram", "region": "mountains", "at": [0.53027, 0.49512], "yaw": -175.3},
++		{"id": "mountain_ram_3", "warrior": "mountain_ram", "region": "mountains", "at": [0.70996, 0.46191], "yaw": 180.0},
++		{"id": "mountain_ram_4", "warrior": "mountain_ram", "region": "mountains", "at": [0.4541, 0.4502], "yaw": 95.5},
++		{"id": "lynx_1", "warrior": "lynx", "region": "mountains", "at": [0.63965, 0.40137], "yaw": 45.0},
++		{"id": "lynx_2", "warrior": "lynx", "region": "mountains", "at": [0.65332, 0.50098], "yaw": 131.7},
++		{"id": "lynx_3", "warrior": "lynx", "region": "mountains", "at": [0.64941, 0.46582], "yaw": 85.1},
++		{"id": "lynx_4", "warrior": "lynx", "region": "mountains", "at": [0.51074, 0.4502], "yaw": -146.9},
++		{"id": "lynx_5", "warrior": "lynx", "region": "mountains", "at": [0.60059, 0.52637], "yaw": -40.2},
++		{"id": "lynx_6", "warrior": "lynx", "region": "mountains", "at": [0.54785, 0.3252], "yaw": -15.0},
++		{"id": "snow_leopard_1", "warrior": "snow_leopard", "region": "snow", "at": [0.52441, 0.20996], "yaw": 122.4},
++		{"id": "polar_bear_1", "warrior": "polar_bear", "region": "snow", "at": [0.55176, 0.13574], "yaw": 90.0},
++		{"id": "wolverine_1", "warrior": "wolverine", "region": "snow", "at": [0.69238, 0.24707], "yaw": 116.5},
++		{"id": "wolverine_2", "warrior": "wolverine", "region": "snow", "at": [0.60254, 0.17676], "yaw": 153.5},
++		{"id": "wolverine_3", "warrior": "wolverine", "region": "snow", "at": [0.58691, 0.24707], "yaw": 178.6},
++		{"id": "wolverine_4", "warrior": "wolverine", "region": "snow", "at": [0.58887, 0.10645], "yaw": 35.0},
++		{"id": "barn_owl_1", "warrior": "barn_owl", "region": "snow", "at": [0.69238, 0.21582], "yaw": 90.0},
++		{"id": "barn_owl_2", "warrior": "barn_owl", "region": "snow", "at": [0.71777, 0.15918], "yaw": -21.9},
++		{"id": "barn_owl_3", "warrior": "barn_owl", "region": "snow", "at": [0.65723, 0.23926], "yaw": -179.9},
++		{"id": "barn_owl_4", "warrior": "barn_owl", "region": "snow", "at": [0.61816, 0.1416], "yaw": 90.0},
++		{"id": "barn_owl_5", "warrior": "barn_owl", "region": "snow", "at": [0.59473, 0.21387], "yaw": 135.1},
++		{"id": "barn_owl_6", "warrior": "barn_owl", "region": "snow", "at": [0.57129, 0.19043], "yaw": 147.5},
++		{"id": "komodo_dragon_1", "warrior": "komodo_dragon", "region": "lava_ash", "at": [0.81152, 0.3916], "yaw": -157.6},
++		{"id": "gila_monster_1", "warrior": "gila_monster", "region": "lava_ash", "at": [0.85645, 0.53223], "yaw": -20.0},
++		{"id": "gila_monster_2", "warrior": "gila_monster", "region": "lava_ash", "at": [0.82715, 0.61816], "yaw": 173.7},
++		{"id": "gila_monster_3", "warrior": "gila_monster", "region": "lava_ash", "at": [0.75098, 0.67676], "yaw": 153.6},
++		{"id": "gila_monster_4", "warrior": "gila_monster", "region": "lava_ash", "at": [0.87598, 0.4502], "yaw": 1.1},
++		{"id": "black_rhino_1", "warrior": "black_rhino", "region": "desert", "at": [0.41113, 0.77051], "yaw": 116.8},
++		{"id": "black_rhino_2", "warrior": "black_rhino", "region": "desert", "at": [0.6416, 0.7998], "yaw": -154.7},
++		{"id": "painted_dog_1", "warrior": "painted_dog", "region": "desert", "at": [0.45996, 0.77051], "yaw": 174.6},
++		{"id": "painted_dog_2", "warrior": "painted_dog", "region": "desert", "at": [0.50684, 0.63379], "yaw": -63.5},
++		{"id": "painted_dog_3", "warrior": "painted_dog", "region": "desert", "at": [0.56934, 0.83301], "yaw": -120.2},
++		{"id": "painted_dog_4", "warrior": "painted_dog", "region": "desert", "at": [0.62598, 0.6709], "yaw": -44.4},
++		{"id": "coyote_1", "warrior": "coyote", "region": "desert", "at": [0.52832, 0.76074], "yaw": -135.0},
++		{"id": "coyote_2", "warrior": "coyote", "region": "desert", "at": [0.46387, 0.73926], "yaw": 154.5},
++		{"id": "coyote_3", "warrior": "coyote", "region": "desert", "at": [0.50488, 0.67871], "yaw": -74.5},
++		{"id": "coyote_4", "warrior": "coyote", "region": "desert", "at": [0.45996, 0.85059], "yaw": 147.6},
++		{"id": "coyote_5", "warrior": "coyote", "region": "desert", "at": [0.39551, 0.67676], "yaw": 63.7},
++		{"id": "coyote_6", "warrior": "coyote", "region": "desert", "at": [0.61816, 0.73926], "yaw": -106.1}
+ 	]
+ }
+diff --git a/data/gate_rules.json b/parked_gates/files/data/gate_rules.json
+index e9b6bec..18cdb51 100644
+--- a/data/gate_rules.json
++++ b/parked_gates/files/data/gate_rules.json
+@@ -1,29 +1,57 @@
+ {
+-	"_about": "Gates lead to a separate arena where one of the sixteen characters waits as an Elite Beast with its minions. The places are in gates.json, made by tools/art/7_fit_30km.py from the numbers here.",
+-	"gates_per_rarity": {
+-		"common": 6,
+-		"rare": 4,
+-		"epic": 2,
+-		"legendary": 1
++	"_about": "Gates lead to a separate arena where one of the sixteen characters waits as an Elite Beast with its minions. The places are in gates.json, made by tools/art/7_fit_30km.py from gates_per_rarity, far_from_camp_m, apart_m and place_seed. Lists have one number per gate of a character: the first one is the gate closest to the camp.",
++	"gates_per_rarity": {"common": 6, "rare": 4, "epic": 2, "legendary": 1},
++	"far_from_camp_m": {"common": [450, 3600], "rare": [1200, 4600], "epic": [2200, 5200], "legendary": [3000, 6500]},
++	"apart_m": 420,
++	"place_seed": 16,
++
++	"_levels": "The level of the Elite Beast, which is also the player level needed to unlock its gate.",
++	"levels": {"common": [3, 6, 9, 13, 17, 22], "rare": [8, 13, 19, 26], "epic": [18, 28], "legendary": [30]},
++	"unlock_coins": {"common": [300, 500, 800, 1100, 1500, 2000], "rare": [1000, 1500, 2200, 3000], "epic": [4000, 6000], "legendary": [12000]},
++	"_rest_min": "After a win the gate sleeps for this many minutes. A gate that beat the player can be tried again at once.",
++	"rest_min": {"common": 15, "rare": 30, "epic": 60, "legendary": 180},
++	"_rewards": "Everybody who fought gets their own roll. The experience is under progression.player_xp in economy_rules.json.",
++	"rewards": {
++		"shards": {"min": 1, "max": 5, "default": 3},
++		"coins": {
++			"common": {"min": 150, "max": 250, "default": 200},
++			"rare": {"min": 300, "max": 450, "default": 375},
++			"epic": {"min": 600, "max": 900, "default": 750},
++			"legendary": {"min": 1500, "max": 2200, "default": 1850}
++		}
+ 	},
+-	"far_from_camp_m": {
+-		"common": [
+-			450,
+-			3600
+-		],
+-		"rare": [
+-			1200,
+-			4600
+-		],
+-		"epic": [
+-			2200,
+-			5200
+-		],
+-		"legendary": [
+-			3000,
+-			6500
+-		]
++
++	"_fire": "The colour of the fire, by rarity or for one character.",
++	"fire": {"common": "#ff5a1e", "rare": "#ff1f2e", "epic": "#b13cff", "legendary": "#38b6ff", "komodo_dragon": "#ff2a12", "dire_wolf_alpha": "#ffc21a"},
++	"size": {"common": 1.0, "rare": 1.1, "epic": 1.22, "legendary": 1.4},
++
++	"_danger_below": "How dangerous a gate is called for a squad: Easy, Fair or Hard below these odds, and Deadly above. The odds are the blows it takes to beat the villain, for each blow the squad can take.",
++	"danger_below": [0.55, 1.0, 1.7],
++
++	"villain": {
++		"_about": "health and attack are times what a warrior of that kind and level has. It strikes `series` blows in a row and then waits pause_s. shrugs_off is the share of a stagger it ignores. After losing roll_after of its health within two seconds it rolls away, at most every roll_every_s. more_health_per_friend is added for each further player who comes in.",
++		"health": {"common": 3.2, "rare": 3.8, "epic": 4.6, "legendary": 6.0},
++		"attack": {"common": 1.0, "rare": 1.05, "epic": 1.1, "legendary": 1.2},
++		"body": {"common": 1.12, "rare": 1.16, "epic": 1.2, "legendary": 1.28},
++		"series": {"common": 2, "rare": 3, "epic": 3, "legendary": 4},
++		"pause_s": {"common": 1.7, "rare": 1.5, "epic": 1.3, "legendary": 1.1},
++		"speed": 0.85,
++		"shrugs_off": 0.5,
++		"warning_s": 0.55,
++		"after_skill_s": 1.2,
++		"roll_after": 0.1,
++		"roll_every_s": 7.0,
++		"more_health_per_friend": 0.6
+ 	},
+-	"apart_m": 420,
+-	"place_seed": 16
++	"minions": {
++		"_about": "Animals of the villain's own kind. health and attack are times those of a wild one, and grow with the level of the gate as fast as warriors do. The villain calls more of them whenever its health falls below one of calls_at.",
++		"count": {"common": 3, "rare": 3, "epic": 4, "legendary": 4},
++		"called": {"common": 2, "rare": 2, "epic": 3, "legendary": 3},
++		"calls_at": {"common": [0.5], "rare": [0.5], "epic": [0.66, 0.33], "legendary": [0.75, 0.5, 0.25]},
++		"most_alive": 6,
++		"health": 1.5,
++		"attack": 1.3,
++		"size": {"min": 1.05, "max": 1.3},
++		"spread_m": {"min": 3, "max": 6, "default": 4}
++	}
+ }
+diff --git a/data/world_rules.json b/parked_gates/files/data/world_rules.json
+index 718d3ba..9d3bd79 100644
+--- a/data/world_rules.json
++++ b/parked_gates/files/data/world_rules.json
+@@ -80,8 +80,8 @@
+ 			"worn_m": 3
+ 		},
+ 		"gate": {
+-			"clear_m": 17,
+-			"worn_m": 6
++			"clear_m": 21,
++			"worn_m": 12.5
+ 		},
+ 		"trail": {
+ 			"clear_m": 3.4,
+diff --git a/systems/save_manager.gd b/parked_gates/files/systems/save_manager.gd
+index 09a1860..ab6c912 100644
+--- a/systems/save_manager.gd
++++ b/parked_gates/files/systems/save_manager.gd
+@@ -50,6 +50,7 @@ static func new_profile(account_id: String) -> Dictionary:
+ 		"unlocked_regions": [],
+ 		"xp_potion": {"day": -1, "xp": 0},
+ 		"shop": {"day": -1, "week": -1, "daily": {}, "weekly": {}, "warriors_bought": 0},
++		"gates": {}, # See systems/gates.gd.
+ 		"kingdom": {"plot_id": "", "region": "", "buildings": [], "next_building_id": 1, "shield_until": 0},
+ 	}
+ 
+diff --git a/tools/art/7_fit_30km.py b/parked_gates/files/tools/art/7_fit_30km.py
+index 7533dce..6744e60 100644
+--- a/tools/art/7_fit_30km.py
++++ b/parked_gates/files/tools/art/7_fit_30km.py
+@@ -187,7 +187,8 @@ save = lambda a, name: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.u
+ save(out, "heightmap_30km.png"); save(np.dstack([rgb, alpha]), "ground_color_30km.png"); save(weights, "ground_weights_30km.png"); save(plants, "plants_30km.png")
+ def table(path_, about, key, items): open(path_, "w", encoding="utf8", newline="\n").write('{\n\t"_about": %s,\n\t"%s": [\n%s\n\t]\n}\n' % (json.dumps(about), key, ",\n".join("\t\t" + json.dumps(x) for x in items)))
+ table(project + "/data/gates.json", "Where the gates stand (0..1 across the map). Made by tools/art/7_fit_30km.py; the numbers per character are in gate_rules.json.", "gates", gates)
+-table(project + "/data/trails.json", "The way of the trails (0..1 across the map), made by tools/art/7_fit_30km.py.", "trails", trails); say("saved")
++table(project + "/data/trails.json", "The way of the trails (0..1 across the map), made by tools/art/7_fit_30km.py.", "trails", trails)
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import gate_facing; gate_facing.turn(project); say("saved")
+ 
+ # --- a look at it, and what can be walked
+ gy, gx = np.gradient(new, PX); st = np.degrees(np.arctan(np.hypot(gx, gy))); nz = 1 / np.sqrt(1 + gx * gx + gy * gy); lit = np.clip((0.5 * gx + 0.6 * gy + 0.62) * nz, 0, 1)
+diff --git a/world/exploration.gd b/parked_gates/files/world/exploration.gd
+index d458fdb..08cab8c 100644
+--- a/world/exploration.gd
++++ b/parked_gates/files/world/exploration.gd
+@@ -271,11 +271,10 @@ func apply_graphics(preset: Dictionary) -> void:
+ 	RenderingServer.directional_shadow_atlas_set_size(int(preset.shadow_map), true)
+ 	var air := ($WorldEnvironment as WorldEnvironment).environment
+ 	air.glow_enabled = preset.glow
+-	air.fog_density = float(GraphicsSettings.rules().haze_at_view_end) / float(preset.view_distance_m)
+ 	_camera.far = float(preset.view_distance_m)
+ 	_streamer.set_reach(preset.lod_radii_chunks)
+ 	_vegetation.apply_graphics(preset)
+-	_horizon.apply_graphics(float(preset.view_distance_m))
++	_horizon.apply_graphics(float(preset.view_distance_m), float(GraphicsSettings.rules().haze_at_view_end) / float(preset.view_distance_m))
+ 
+ 
+ func travel_to(region: String) -> void:
+diff --git a/world/exploration.tscn b/parked_gates/files/world/exploration.tscn
+index e143c92..b354059 100644
+--- a/world/exploration.tscn
++++ b/parked_gates/files/world/exploration.tscn
+@@ -43,10 +43,11 @@ script = ExtResource("7")
+ streamer = NodePath("../ChunkStreamer")
+ walker = NodePath("../Player")
+ 
+-[node name="Horizon" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "sun")]
++[node name="Horizon" type="Node3D" parent="." node_paths=PackedStringArray("streamer", "sun", "air")]
+ script = ExtResource("8")
+ streamer = NodePath("../ChunkStreamer")
+ sun = NodePath("../Sun")
++air = NodePath("../WorldEnvironment")
+ 
+ [node name="Player" parent="." instance=ExtResource("3")]
+ careful_feet = true
+diff --git a/world/horizon.gd b/parked_gates/files/world/horizon.gd
+index 07f0a56..7bd2c7d 100644
+--- a/world/horizon.gd
++++ b/parked_gates/files/world/horizon.gd
+@@ -18,7 +18,10 @@ const LOOK_AGAIN_M := 120.0
+ 
+ @export var streamer: ChunkStreamer
+ @export var sun: DirectionalLight3D
++@export var air: WorldEnvironment
+ 
++var haze := 0.0
++var _day: Dictionary = {} # Light and air on a clear day.
+ var _sky := MeshInstance3D.new()
+ var _sea := MeshInstance3D.new()
+ var _island_material: ShaderMaterial
+@@ -64,12 +67,33 @@ func _exit_tree() -> void:
+ 		_task = -1
+ 
+ 
+-## Matches the sky and sea to the camera's view distance.
+-func apply_graphics(view_distance: float) -> void:
++## Matches the sky and sea to the camera's view distance. `density` is that of the haze on a clear day.
++func apply_graphics(view_distance: float, density: float) -> void:
++	haze = density
++	air.environment.fog_density = density
+ 	_sky.scale = Vector3.ONE * view_distance * 0.96
+ 	(_sea.mesh as PlaneMesh).size = Vector2.ONE * view_distance * 2.0
+ 
+ 
++## Turns the day into dusk: 0 is a clear day, 1 the darkest there is, in the colour of a gate's fire.
++func set_gloom(amount: float, fire: Color) -> void:
++	if _day.is_empty():
++		var day := air.environment
++		_day = {"sun": sun.light_energy, "sun_color": sun.light_color, "ambient": day.ambient_light_energy, "ambient_color": day.ambient_light_color, "haze": day.fog_light_color}
++	for thing: MeshInstance3D in [_sky, _sea]:
++		thing.material_override.set_shader_parameter("gloom", amount)
++	_sky.material_override.set_shader_parameter("gloom_color", fire)
++	var dusk := fire.lerp(Color(0.16, 0.13, 0.15), 0.72).darkened(0.45)
++	sun.light_energy = lerpf(_day.sun, _day.sun * 0.34, amount)
++	sun.light_color = _day.sun_color.lerp(fire.lerp(Color.WHITE, 0.55), amount)
++	var now := air.environment
++	now.ambient_light_energy = lerpf(_day.ambient, _day.ambient * 0.72, amount)
++	now.ambient_light_color = _day.ambient_color.lerp(fire.lerp(Color(0.35, 0.33, 0.42), 0.7), amount)
++	now.fog_light_color = _day.haze.lerp(dusk, amount)
++	now.background_color = now.fog_light_color
++	now.fog_density = lerpf(haze, maxf(haze, 0.009), amount * amount)
++
++
+ ## True once the far view around a point is there, at least coarsely.
+ func is_ready() -> bool:
+ 	return _looked_from != Vector3.INF and _wanted.all(func(tile: Vector3i) -> bool: return tile.z > 0)
+diff --git a/world/sky.gdshader b/parked_gates/files/world/sky.gdshader
+index 951a2a2..6aaf1ac 100644
+--- a/world/sky.gdshader
++++ b/parked_gates/files/world/sky.gdshader
+@@ -12,6 +12,9 @@ uniform vec3 mid_color : source_color = vec3(0.42, 0.70, 0.94);
+ uniform vec3 haze_color : source_color = vec3(0.70, 0.84, 0.95);
+ uniform vec3 sun_color : source_color = vec3(1.0, 0.90, 0.68);
+ uniform vec3 to_sun = vec3(0.4, 0.7, 0.5);
++// Near a gate the day turns into a dark dusk in the colour of its fire.
++uniform float gloom = 0.0;
++uniform vec3 gloom_color : source_color = vec3(1.0, 0.35, 0.1);
+ 
+ varying vec3 dir;
+ 
+@@ -40,6 +43,8 @@ void fragment() {
+ 	float show = smoothstep(0.10, 0.34, d.y);
+ 	color = mix(color, vec3(1.0), cloud.b * 0.30 * show);
+ 	color = mix(color, mix(vec3(0.72, 0.80, 0.90), vec3(1.0), cloud.g), cloud.r * 0.88 * show);
+-	ALBEDO = color;
++	float grey = dot(color, vec3(0.25, 0.45, 0.30));
++	vec3 dusk = mix(vec3(0.050, 0.036, 0.046), gloom_color * 0.42, exp(-y * 5.0)) * (0.25 + grey * grey * 1.15);
++	ALBEDO = mix(color, dusk, gloom);
+ 	ALPHA = 1.0;
+ }
+diff --git a/world/water.gdshader b/parked_gates/files/world/water.gdshader
+index 606925f..4a47640 100644
+--- a/world/water.gdshader
++++ b/parked_gates/files/world/water.gdshader
+@@ -11,6 +11,7 @@ uniform float world_size = 30000.0;
+ uniform vec3 sky_color : source_color = vec3(0.55, 0.78, 0.96);
+ uniform vec3 sun_color : source_color = vec3(1.0, 0.93, 0.78);
+ uniform vec3 to_sun = vec3(0.4, 0.7, 0.5);
++uniform float gloom = 0.0;
+ 
+ varying vec3 at;
+ 
+@@ -33,5 +34,6 @@ void fragment() {
+ 	float glint = pow(clamp(dot(reflect(-eye, n), to_sun), 0.0, 1.0), 120.0);
+ 	float foam = smoothstep(0.86, 1.0, shore + (a.g - 0.5) * 0.30 + sin(TIME * 0.9 + shore * 9.0 + b.r * 9.0) * 0.05) * 0.6;
+ 	ALBEDO = mix(color, vec3(0.95, 0.98, 1.0), foam * 0.85) + sun_color * glint * 0.9;
++	ALBEDO *= 1.0 - 0.82 * gloom;
+ 	ALPHA = clamp(mix(0.96, 0.42, shore) + fresnel * 0.4 + foam * 0.5, 0.0, 1.0);
+ }

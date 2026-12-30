@@ -1,0 +1,189 @@
+{
+	"starting_balances": {
+		"coins": 250,
+		"meat": 3,
+		"potions": {
+			"health": 1,
+			"xp": 0
+		}
+	},
+	"progression": {
+		"max_level": 60,
+		"xp_base": 100,
+		"xp_growth": 1.12,
+		"warrior_xp_base": 60,
+		"warrior_xp_growth": 1.14,
+		"player_xp": {
+			"normal_kill": 8,
+			"pack_clear": 120,
+			"pvp_win": 40,
+			"gate_common": 120,
+			"gate_rare": 180,
+			"gate_epic": 260,
+			"gate_legendary": 400,
+			"raid_win": 150
+		}
+	},
+	"hunt_rewards": {
+		"normal": {
+			"coins": {
+				"min": 40,
+				"max": 60,
+				"default": 50
+			},
+			"meat_chance": 0.25,
+			"meat": {
+				"min": 1,
+				"max": 2,
+				"default": 1
+			}
+		},
+		"pack_clear": {
+			"coins": {
+				"min": 300,
+				"max": 500,
+				"default": 400
+			},
+			"shards": {
+				"common": {
+					"min": 4,
+					"max": 8,
+					"default": 6
+				},
+				"rare": {
+					"min": 3,
+					"max": 6,
+					"default": 4
+				},
+				"epic": {
+					"min": 2,
+					"max": 5,
+					"default": 3
+				},
+				"legendary": {
+					"min": 2,
+					"max": 4,
+					"default": 3
+				}
+			},
+			"members_grant_normal_rewards": false
+		}
+	},
+	"healing": {
+		"_about": "A fight counts as over this long after the last enemy lost interest or fell. Until then nobody is healed on the Squad screen. The time stands still while a menu is open.",
+		"calm_after_fight_s": 5
+	},
+	"meat": {
+		"buy_price": 20,
+		"sell_price": 10,
+		"heal_ratio": 0.25,
+		"in_battle_cooldown_s": 20
+	},
+	"potions": {
+		"health": {
+			"price": 120,
+			"heal_ratio": 1.0
+		},
+		"xp": {
+			"price": 200,
+			"warrior_xp": 100,
+			"daily_xp_cap": 500
+		}
+	},
+	"warrior_shop": {
+		"common": {
+			"shard_price": 40,
+			"shard_price_growth": 1.03,
+			"shard_daily_cap": 10,
+			"shard_weekly_cap": 40,
+			"warrior_price": 6000,
+			"warrior_price_growth": 1.25,
+			"warrior_weekly_cap": 1
+		},
+		"rare": {
+			"shard_price": 90,
+			"shard_price_growth": 1.05,
+			"shard_daily_cap": 5,
+			"shard_weekly_cap": 20,
+			"warrior_price": 15000,
+			"warrior_price_growth": 1.35,
+			"warrior_weekly_cap": 1
+		}
+	},
+	"region_unlock": {
+		"level_enabled": true,
+		"currency_stub_enabled": false
+	},
+	"pvp": {
+		"_about": "Duels between players in the same world. They fight where they stand when they are within near_m of each other; otherwise the one who asked goes to the other. Nobody leaves the ring before it is over. The loser drops 1 to 3 kinds of things from loot_pool: a share of what they have, and never more than \"most\". How many kinds goes by the health the winner has left, see outcome_by_health_left.",
+		"near_m": 22,
+		"decline_cooldown_s": 60,
+		"request_timeout_s": 20,
+		"gather_timeout_s": 45,
+		"countdown_s": 3,
+		"time_limit_s": 240,
+		"ring_radius_m": 26,
+		"outcome_by_health_left": {
+			"close_below": 0.3,
+			"decisive_from": 0.65
+		},
+		"hard_max_fraction": 0.5,
+		"loot_pool": {
+			"shards": {
+				"weight": 30,
+				"most": 25,
+				"fraction": {
+					"min": 0.15,
+					"max": 0.25
+				}
+			},
+			"coins": {
+				"weight": 40,
+				"most": 3000,
+				"fraction": {
+					"min": 0.1,
+					"max": 0.2
+				}
+			},
+			"meat": {
+				"weight": 20,
+				"most": 40,
+				"fraction": {
+					"min": 0.15,
+					"max": 0.3
+				}
+			},
+			"potions": {
+				"weight": 10,
+				"most": 3,
+				"fraction": {
+					"min": 0.15,
+					"max": 0.34
+				}
+			}
+		},
+		"outcomes": {
+			"close": {
+				"item_count_weights": {
+					"1": 70,
+					"2": 25,
+					"3": 5
+				}
+			},
+			"standard": {
+				"item_count_weights": {
+					"1": 45,
+					"2": 40,
+					"3": 15
+				}
+			},
+			"decisive": {
+				"item_count_weights": {
+					"1": 20,
+					"2": 45,
+					"3": 35
+				}
+			}
+		}
+	}
+}

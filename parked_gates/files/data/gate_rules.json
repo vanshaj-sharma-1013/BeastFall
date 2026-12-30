@@ -1,0 +1,57 @@
+{
+	"_about": "Gates lead to a separate arena where one of the sixteen characters waits as an Elite Beast with its minions. The places are in gates.json, made by tools/art/7_fit_30km.py from gates_per_rarity, far_from_camp_m, apart_m and place_seed. Lists have one number per gate of a character: the first one is the gate closest to the camp.",
+	"gates_per_rarity": {"common": 6, "rare": 4, "epic": 2, "legendary": 1},
+	"far_from_camp_m": {"common": [450, 3600], "rare": [1200, 4600], "epic": [2200, 5200], "legendary": [3000, 6500]},
+	"apart_m": 420,
+	"place_seed": 16,
+
+	"_levels": "The level of the Elite Beast, which is also the player level needed to unlock its gate.",
+	"levels": {"common": [3, 6, 9, 13, 17, 22], "rare": [8, 13, 19, 26], "epic": [18, 28], "legendary": [30]},
+	"unlock_coins": {"common": [300, 500, 800, 1100, 1500, 2000], "rare": [1000, 1500, 2200, 3000], "epic": [4000, 6000], "legendary": [12000]},
+	"_rest_min": "After a win the gate sleeps for this many minutes. A gate that beat the player can be tried again at once.",
+	"rest_min": {"common": 15, "rare": 30, "epic": 60, "legendary": 180},
+	"_rewards": "Everybody who fought gets their own roll. The experience is under progression.player_xp in economy_rules.json.",
+	"rewards": {
+		"shards": {"min": 1, "max": 5, "default": 3},
+		"coins": {
+			"common": {"min": 150, "max": 250, "default": 200},
+			"rare": {"min": 300, "max": 450, "default": 375},
+			"epic": {"min": 600, "max": 900, "default": 750},
+			"legendary": {"min": 1500, "max": 2200, "default": 1850}
+		}
+	},
+
+	"_fire": "The colour of the fire, by rarity or for one character.",
+	"fire": {"common": "#ff5a1e", "rare": "#ff1f2e", "epic": "#b13cff", "legendary": "#38b6ff", "komodo_dragon": "#ff2a12", "dire_wolf_alpha": "#ffc21a"},
+	"size": {"common": 1.0, "rare": 1.1, "epic": 1.22, "legendary": 1.4},
+
+	"_danger_below": "How dangerous a gate is called for a squad: Easy, Fair or Hard below these odds, and Deadly above. The odds are the blows it takes to beat the villain, for each blow the squad can take.",
+	"danger_below": [0.55, 1.0, 1.7],
+
+	"villain": {
+		"_about": "health and attack are times what a warrior of that kind and level has. It strikes `series` blows in a row and then waits pause_s. shrugs_off is the share of a stagger it ignores. After losing roll_after of its health within two seconds it rolls away, at most every roll_every_s. more_health_per_friend is added for each further player who comes in.",
+		"health": {"common": 3.2, "rare": 3.8, "epic": 4.6, "legendary": 6.0},
+		"attack": {"common": 1.0, "rare": 1.05, "epic": 1.1, "legendary": 1.2},
+		"body": {"common": 1.12, "rare": 1.16, "epic": 1.2, "legendary": 1.28},
+		"series": {"common": 2, "rare": 3, "epic": 3, "legendary": 4},
+		"pause_s": {"common": 1.7, "rare": 1.5, "epic": 1.3, "legendary": 1.1},
+		"speed": 0.85,
+		"shrugs_off": 0.5,
+		"warning_s": 0.55,
+		"after_skill_s": 1.2,
+		"roll_after": 0.1,
+		"roll_every_s": 7.0,
+		"more_health_per_friend": 0.6
+	},
+	"minions": {
+		"_about": "Animals of the villain's own kind. health and attack are times those of a wild one, and grow with the level of the gate as fast as warriors do. The villain calls more of them whenever its health falls below one of calls_at.",
+		"count": {"common": 3, "rare": 3, "epic": 4, "legendary": 4},
+		"called": {"common": 2, "rare": 2, "epic": 3, "legendary": 3},
+		"calls_at": {"common": [0.5], "rare": [0.5], "epic": [0.66, 0.33], "legendary": [0.75, 0.5, 0.25]},
+		"most_alive": 6,
+		"health": 1.5,
+		"attack": 1.3,
+		"size": {"min": 1.05, "max": 1.3},
+		"spread_m": {"min": 3, "max": 6, "default": 4}
+	}
+}
